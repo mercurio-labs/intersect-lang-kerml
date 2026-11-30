@@ -19,7 +19,7 @@ intersect-run-catalog.workspace = true
 # Durable element keys, the same ones a diagram's symbols carry.
 intersect-view-host.workspace = true
 # The coordinator, binding language and FMU bridge for the bind command.
-intersect-run = { git = "https://github.com/mercurio-labs/intersect-run.git", rev = "57f43438fd9ea035c80f539a3749b49a9995577e" }
+intersect-run = { git = "https://github.com/mercurio-labs/intersect-run.git", rev = "3db3f8e37249c7ceac5ae22c6930cfa76f4319c5" }
 intersect-text.workspace = true
 intersect-kerml = { path = "../intersect-kerml" }
 intersect-kerml-eval = { path = "../intersect-kerml-eval" }

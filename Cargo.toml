@@ -24,7 +24,7 @@ intersect-model = "=0.1.0-alpha.2"
 intersect-text = "=0.1.0-alpha.2"
 intersect-web = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "69e2303c7f3ce57c189ea2d8856f54ade1cab0be", default-features = false }
 intersect-project-host = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "11c33990a50cb4074d4f97619687a6b33358e560" }
-intersect-run-catalog = { git = "https://github.com/mercurio-labs/intersect-run.git", rev = "57f43438fd9ea035c80f539a3749b49a9995577e" }
+intersect-run-catalog = { git = "https://github.com/mercurio-labs/intersect-run.git", rev = "3db3f8e37249c7ceac5ae22c6930cfa76f4319c5" }
 serde = { version = "1.0.228", features = ["derive", "rc"] }
 serde_json = { version = "1.0.149", features = ["raw_value"] }
 quick-xml = "0.41.0"

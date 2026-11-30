@@ -1,0 +1,28 @@
+binding ReserveStudy {
+    battery is component "catalog:ReserveBattery" for "ReserveStation::Station::battery"
+    load is component "catalog:Load" for "ReserveStation::Station::load"
+    manager is sysml "ReserveStation::PowerManager" for "ReserveStation::Station::manager"
+    reserve is sysml "ReserveStation::ChargeReserve"
+
+    when battery.charge crosses below manager.thresholdPercent %
+        send conserve to manager for "ReserveStation::PowerManager::conserve"
+
+    set load.requestedPower from manager.state {
+        Normal gives manager.normalWatts
+        LowPower gives manager.lowPowerWatts
+    } for "ReserveStation::Station::command"
+    connect load.actualPower to battery.loadPower for "ReserveStation::Station::supply"
+
+    when battery.charge crosses below reserve.reservePercent %
+        record ReserveReached for "ReserveStation::ChargeReserve"
+
+    record battery.charge, load.actualPower, manager.state every 1 s
+    record each transition
+
+    run until 340 s
+    measure reserveSeconds is time of ReserveReached in s
+    require reserveSeconds at least reserve.minimumSeconds s for "ReserveStation::ChargeReserve"
+
+    case baseline
+    case early { manager.thresholdPercent is 25 }
+}

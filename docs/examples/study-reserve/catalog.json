@@ -1,0 +1,18 @@
+{
+  "components": {
+    "ReserveBattery": {
+      "engine": "fmi.cs@3",
+      "file": "ReserveBattery.fmu",
+      "build": "run omc on build-fmu.mos, as README.md describes",
+      "crossings": [
+        {"signal": "charge", "below": "threshold", "indicator": "low"},
+        {"signal": "charge", "below": "reserveThreshold", "indicator": "atReserve"}
+      ]
+    },
+    "Load": {
+      "engine": "fmi.cs@2",
+      "file": "Load.fmu",
+      "build": "run omc on build-fmu.mos, as README.md describes"
+    }
+  }
+}

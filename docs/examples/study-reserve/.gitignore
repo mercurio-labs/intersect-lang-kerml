@@ -1,0 +1,5 @@
+*.fmu
+build/
+.venv/
+report.xml
+trace*.json
