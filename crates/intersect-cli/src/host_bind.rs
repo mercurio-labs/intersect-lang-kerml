@@ -6,18 +6,18 @@
 //! definition; `fmu` starts the FMPy runner on a catalog entry.
 //! The units a binding or a descriptor names are supplied here as data.
 use intersect_kerml_eval::{
-    EvalMode, Evaluator, Model, state_hooks::RcoreChartHooks, state_lowering::ENGINE_ID,
+    EvalMode, Evaluator, Model, binding_units::binding_units, state_hooks::RcoreChartHooks,
+    state_lowering::ENGINE_ID,
 };
 use intersect_run::{
+    binding_host::{self, Built, Catalog, CatalogFmu, Resolved},
     bridge::{BridgeComponent, ProcessTransport, fmpy_command},
-    component::{Component, Descriptor, Unit, Values},
+    component::{Component, Values},
     compose::{Binding, Participant},
     constants,
-    coordinator::Coordinator,
     signal_trace::EntryKind,
     state_machine,
 };
-use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     fs,
@@ -60,60 +60,6 @@ impl Arguments {
         }
         Ok(())
     }
-}
-
-/// Variable name to unit label.
-type CatalogUnits = BTreeMap<String, String>;
-
-/// One FMU a binding can name as `catalog:NAME`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CatalogFmu {
-    /// Relative to the catalog file.
-    file: PathBuf,
-    /// Units for variables whose unit the FMU itself omits.
-    #[serde(default)]
-    units: CatalogUnits,
-    /// The crossings the FMU finds itself. An FMU does not say what its
-    /// outputs mean, so the catalog does.
-    #[serde(default)]
-    crossings: Vec<CatalogCrossing>,
-}
-
-/// `indicator` is the Boolean output the FMU raises once `signal` is at or
-/// below the level held by the parameter `below`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CatalogCrossing {
-    signal: String,
-    below: String,
-    indicator: String,
-}
-
-/// A component as the host built it. An FMU is kept by its own type until the
-/// plan is known, since the plan may give it levels.
-enum Built {
-    Fmu(Box<BridgeComponent<ProcessTransport>>),
-    Other(Box<dyn Component>),
-}
-
-impl Built {
-    fn describe(&self) -> &Descriptor {
-        match self {
-            Self::Fmu(component) => component.describe(),
-            Self::Other(component) => component.describe(),
-        }
-    }
-}
-
-#[derive(Default, Deserialize)]
-struct Catalog {
-    #[serde(default)]
-    fmus: BTreeMap<String, CatalogFmu>,
-    /// Earlier catalogs also listed SysML files. Model files are now given on
-    /// the command line, so this is accepted and unused.
-    #[serde(default, rename = "sysml")]
-    _sysml: serde_json::Value,
 }
 
 pub(super) struct Selected {
@@ -171,38 +117,6 @@ pub(super) fn load(arguments: &Arguments) -> Result<Selected, String> {
             .clone()
             .or_else(|| std::env::var_os(PYTHON_VARIABLE).map(PathBuf::from)),
     })
-}
-
-/// The units this host understands, as data for the binding language.
-fn units() -> BTreeMap<String, Unit> {
-    let unit = |label: &str, base: &[(&str, i8)], factor: f64| {
-        let unit = Unit {
-            label: label.into(),
-            base: base
-                .iter()
-                .map(|(symbol, power)| ((*symbol).into(), *power))
-                .collect(),
-            factor: (factor != 1.0).then_some(factor),
-            offset: None,
-        };
-        (label.to_owned(), unit)
-    };
-    let watt = [("kg", 1), ("m", 2), ("s", -3)];
-    let joule = [("kg", 1), ("m", 2), ("s", -2)];
-    [
-        unit("1", &[], 1.0),
-        unit("%", &[], 0.01),
-        unit("W", &watt, 1.0),
-        unit("kW", &watt, 1000.0),
-        unit("mW", &watt, 0.001),
-        unit("J", &joule, 1.0),
-        unit("s", &[("s", 1)], 1.0),
-        unit("ms", &[("s", 1)], 0.001),
-        unit("m", &[("m", 1)], 1.0),
-        unit("cm", &[("m", 1)], 0.01),
-    ]
-    .into_iter()
-    .collect()
 }
 
 impl Selected {
@@ -289,15 +203,7 @@ impl Selected {
         &self,
         participant: &Participant,
     ) -> Result<(BridgeComponent<ProcessTransport>, &CatalogFmu), String> {
-        let name = participant
-            .target
-            .strip_prefix("catalog:")
-            .ok_or_else(|| format!("fmu target {:?} must be catalog:NAME", participant.target))?;
-        let entry = self
-            .catalog
-            .fmus
-            .get(name)
-            .ok_or_else(|| format!("the catalog has no FMU named {name}"))?;
+        let entry = self.catalog.fmu(&participant.target)?;
         let python = self.python.as_deref().ok_or_else(|| {
             format!(
                 "an fmu participant needs --fmu-python or {PYTHON_VARIABLE}: a Python with FMPy"
@@ -308,12 +214,7 @@ impl Selected {
             return Err(format!("{}: FMU file not found", file.display()));
         }
         let mut command = fmpy_command(python, &file, &participant.alias, NANOS_PER_TICK);
-        for crossing in &entry.crossings {
-            command.arg("--crossing").arg(format!(
-                "{}:{}:{}",
-                crossing.signal, crossing.below, crossing.indicator
-            ));
-        }
+        command.args(entry.bridge_arguments());
         let component = BridgeComponent::connect(ProcessTransport::spawn(command)?, &Values::new())
             .map_err(|error| error.to_string())?;
         Ok((component, entry))
@@ -327,9 +228,7 @@ impl Selected {
     ) -> Result<bool, String> {
         let evaluator =
             Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
-        let units = units();
-        let mut components = Vec::new();
-        let mut descriptors: Vec<Descriptor> = Vec::new();
+        let mut participants = Vec::new();
         for participant in &self.binding.participants {
             let located = |error: String| {
                 format!(
@@ -340,14 +239,14 @@ impl Selected {
                     participant.alias
                 )
             };
-            let (component, declared) = match participant.kind.as_str() {
-                "sysml" => (
-                    Built::Other(
+            participants.push(match participant.kind.as_str() {
+                "sysml" => Resolved {
+                    component: Built::Other(
                         self.sysml(participant, model, &evaluator)
                             .map_err(located)?,
                     ),
-                    None,
-                ),
+                    units: BTreeMap::new(),
+                },
                 "fmu" => {
                     let (mut component, entry) = self.fmu(participant).map_err(located)?;
                     // An FMU does not know the model it stands for; the
@@ -358,73 +257,27 @@ impl Selected {
                     component
                         .set_elements(element, &BTreeMap::new())
                         .map_err(|error| located(error.to_string()))?;
-                    (Built::Fmu(Box::new(component)), Some(&entry.units))
+                    Resolved {
+                        component: Built::Bridged(Box::new(component)),
+                        units: entry.units.clone(),
+                    }
                 }
                 other => {
                     return Err(located(format!(
                         "this host runs sysml and fmu participants, not {other}"
                     )));
                 }
-            };
-            // The catalog may state a unit the component left out. It only
-            // informs how the binding is resolved; a declared unit wins.
-            let mut descriptor = component.describe().clone();
-            for (variable, label) in declared.into_iter().flatten() {
-                let unit = units
-                    .get(label)
-                    .ok_or_else(|| located(format!("catalog unit {label} is not known")))?;
-                let target = descriptor
-                    .variables
-                    .iter_mut()
-                    .find(|known| known.name == *variable)
-                    .ok_or_else(|| located(format!("catalog names unknown variable {variable}")))?;
-                match &target.unit {
-                    None => target.unit = Some(unit.clone()),
-                    Some(own) if own.label == *label => {}
-                    Some(own) => {
-                        return Err(located(format!(
-                            "catalog unit {label} for {variable} conflicts with its own unit {}",
-                            own.label
-                        )));
-                    }
-                }
-            }
-            descriptors.push(descriptor);
-            components.push(component);
-        }
-        let plan = self
-            .binding
-            .plan(
-                &descriptors.iter().collect::<Vec<_>>(),
-                &units,
-                NANOS_PER_TICK,
-                self.until_ms,
-            )
-            .map_err(|error| format!("{}: {error}", self.source.display()))?;
-        // A crossing's level is fixed before the run, so it is given to the
-        // FMU that watches for it now, before the coordinator initializes it.
-        let mut ready: Vec<Box<dyn Component>> = Vec::new();
-        for component in components {
-            ready.push(match component {
-                Built::Fmu(mut fmu) => {
-                    let levels: Values = plan
-                        .levels
-                        .iter()
-                        .filter(|level| level.parameter.component == fmu.describe().id)
-                        .map(|level| (level.parameter.variable.clone(), level.value.into()))
-                        .collect();
-                    if !levels.is_empty() {
-                        fmu.parameters(&levels)
-                            .map_err(|error| format!("{}: {error}", self.source.display()))?;
-                    }
-                    fmu
-                }
-                Built::Other(component) => component,
             });
         }
-        let trace = Coordinator::new(plan, ready)
-            .and_then(Coordinator::run)
-            .map_err(|error| format!("{}: {error}", self.source.display()))?;
+        // Units, planning, crossing levels and the run are the same for every host.
+        let trace = binding_host::run(
+            &self.binding,
+            participants,
+            &binding_units(),
+            NANOS_PER_TICK,
+            self.until_ms,
+        )
+        .map_err(|error| format!("{}: {error}", self.source.display()))?;
 
         let text = serde_json::to_string(&trace).map_err(|error| error.to_string())?;
         if let Some(path) = out {
@@ -552,7 +405,7 @@ mod tests {
             .fmus
             .get("A")
             .ok_or("A is in the catalog")?;
-        assert_eq!(entry.file, PathBuf::from("A.fmu"));
+        assert_eq!(entry.file, "A.fmu");
         assert_eq!(entry.units.get("x").map(String::as_str), Some("1"));
         // The catalog says which output reports which crossing; the FMU cannot.
         let crossing = entry.crossings.first().ok_or("a crossing is declared")?;
@@ -584,7 +437,7 @@ mod tests {
 
     #[test]
     fn the_unit_table_gives_scales_and_dimensions_as_data() {
-        let units = units();
+        let units = binding_units();
         assert_eq!(units["%"].factor, Some(0.01));
         assert!(units["kW"].same_dimension(&units["W"]));
         assert!(!units["W"].same_dimension(&units["J"]));

@@ -236,6 +236,23 @@ fn a_requirement_lowers_by_name_to_the_values_it_states() -> Result<(), String> 
     assert_eq!(reserve.start, Some(json!(10)));
     assert!(reserve.element.is_some());
 
+    // An engine host can ask for an element's key and for the unit table.
+    let found = request(
+        &mut host,
+        "execution/key",
+        json!({"revision":1,"target":"BatteryDemo::ChargeReserve"}),
+    )?;
+    assert_eq!(found["key"], lowered["input"]["element"]);
+    let units = request(&mut host, "execution/units", json!({}))?;
+    assert_eq!(units["%"]["factor"], 0.01);
+    // An instance may stand for another element than its definition.
+    let placed = request(
+        &mut host,
+        "execution/lower",
+        json!({"revision":1,"target":"BatteryDemo::PowerManager","for":"BatteryDemo::ChargeReserve"}),
+    )?;
+    assert_eq!(placed["input"]["element"], found["key"]);
+
     // The same request still lowers the state machine by name.
     let manager = request(
         &mut host,
