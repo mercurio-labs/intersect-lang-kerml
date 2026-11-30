@@ -78,13 +78,6 @@ struct CatalogFmu {
     /// outputs mean, so the catalog does.
     #[serde(default)]
     crossings: Vec<CatalogCrossing>,
-    /// The qualified name of the model element this FMU stands for, so its
-    /// signals can be shown on that element's symbol.
-    #[serde(default)]
-    element: Option<String>,
-    /// Variable name to the qualified name of the model element it realises.
-    #[serde(default)]
-    elements: BTreeMap<String, String>,
 }
 
 /// `indicator` is the Boolean output the FMU raises once `signal` is at or
@@ -213,6 +206,36 @@ fn units() -> BTreeMap<String, Unit> {
 }
 
 impl Selected {
+    /// The key of the model element a participant says it stands for, written
+    /// in the binding as `for "Qualified::Name"`. It is the key a diagram's
+    /// symbol carries, so the participant's values can be shown there.
+    fn stands_for(
+        &self,
+        participant: &Participant,
+        model: &Model,
+        evaluator: &Evaluator<'_>,
+    ) -> Result<Option<String>, String> {
+        let Some(name) = &participant.element else {
+            return Ok(None);
+        };
+        let identity = evaluator
+            .resolve_target(name)
+            .and_then(|element| evaluator.identity(element))
+            .map_err(|error| error.to_string())?;
+        model
+            .lookup(&identity)
+            .and_then(|object| {
+                intersect_view_host::element_key(
+                    object,
+                    &["declaredName".into(), "declaredShortName".into()],
+                    &[],
+                )
+                .ok()
+            })
+            .map(Some)
+            .ok_or_else(|| format!("{name} has no element key"))
+    }
+
     fn sysml(
         &self,
         participant: &Participant,
@@ -232,6 +255,7 @@ impl Selected {
             )
             .ok()
         };
+        let stands_for = self.stands_for(participant, model, evaluator)?;
         if !evaluator
             .is_state_definition(definition)
             .map_err(|error| error.to_string())?
@@ -239,14 +263,22 @@ impl Selected {
             let values = evaluator
                 .lower_fixed_values(definition)
                 .map_err(|error| error.to_string())?;
-            let input = values.constants_input(&participant.alias, NANOS_PER_TICK, key);
+            let mut input = values.constants_input(&participant.alias, NANOS_PER_TICK, key);
+            if let Some(element) = &stands_for {
+                input["element"] = element.as_str().into();
+            }
             return constants::instantiate(&input, &Values::new())
                 .map_err(|error| error.to_string());
         }
         let lowered = evaluator
             .lower_state_definition(definition)
             .map_err(|error| error.to_string())?;
-        let input = lowered.chart_input(&participant.alias, NANOS_PER_TICK, key);
+        // By default a machine stands for its definition. A binding that runs
+        // one usage of it says which, and the `state` signal follows.
+        let mut input = lowered.chart_input(&participant.alias, NANOS_PER_TICK, key);
+        if let Some(element) = &stands_for {
+            input["element"] = element.as_str().into();
+        }
         debug_assert_eq!(ENGINE_ID, state_machine::ENGINE_ID);
         let hooks = RcoreChartHooks::compile(&lowered.hooks)?;
         state_machine::instantiate_with(&input, &Values::new(), Box::new(hooks))
@@ -319,38 +351,12 @@ impl Selected {
                 "fmu" => {
                     let (mut component, entry) = self.fmu(participant).map_err(located)?;
                     // An FMU does not know the model it stands for; the
-                    // catalog names the elements and the host finds their keys.
-                    let keyed = |name: &String| -> Result<String, String> {
-                        let element = evaluator
-                            .resolve_target(name)
-                            .and_then(|element| evaluator.identity(element))
-                            .map_err(|error| error.to_string())?;
-                        model
-                            .lookup(&element)
-                            .and_then(|object| {
-                                intersect_view_host::element_key(
-                                    object,
-                                    &["declaredName".into(), "declaredShortName".into()],
-                                    &[],
-                                )
-                                .ok()
-                            })
-                            .ok_or_else(|| format!("{name} has no element key"))
-                    };
-                    let variables = entry
-                        .elements
-                        .iter()
-                        .map(|(variable, name)| Ok((variable.clone(), keyed(name)?)))
-                        .collect::<Result<BTreeMap<_, _>, String>>()
-                        .map_err(located)?;
-                    let element = entry
-                        .element
-                        .as_ref()
-                        .map(keyed)
-                        .transpose()
+                    // binding may say, and the host finds that element's key.
+                    let element = self
+                        .stands_for(participant, model, &evaluator)
                         .map_err(located)?;
                     component
-                        .set_elements(element, &variables)
+                        .set_elements(element, &BTreeMap::new())
                         .map_err(|error| located(error.to_string()))?;
                     (Built::Fmu(Box::new(component)), Some(&entry.units))
                 }

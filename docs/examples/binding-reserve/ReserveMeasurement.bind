@@ -1,7 +1,7 @@
 binding ReserveMeasurement {
-    battery is fmu "catalog:ReserveBattery"
-    load is fmu "catalog:Load"
-    manager is sysml "BatteryDemo::PowerManager"
+    battery is fmu "catalog:ReserveBattery" for "BatteryDemo::station::battery"
+    load is fmu "catalog:Load" for "BatteryDemo::station::load"
+    manager is sysml "BatteryDemo::PowerManager" for "BatteryDemo::station::manager"
     criterion is sysml "BatteryDemo::ChargeReserve"
 
     when battery.charge crosses below manager.thresholdPercent %
