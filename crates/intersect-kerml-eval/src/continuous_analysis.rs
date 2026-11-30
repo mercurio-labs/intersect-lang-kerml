@@ -1,5 +1,6 @@
 //! Handwritten adapter from a linked SysML derivative case and controller to Run.
 
+use crate::coupled_ode::{Crossing, ObservationKind, Settings, simulate};
 use crate::{
     Evaluator,
     analysis_case::SolveDescription,
@@ -10,11 +11,7 @@ use crate::{
     stateful_analysis::{LinkedChart, StatefulBinding},
     text::canonical_name,
 };
-use intersect_run::{
-    RunError,
-    coupled_ode::{Crossing, ObservationKind, Settings, simulate},
-    state_machine::Chart,
-};
+use intersect_run::{RunError, state_machine::Chart};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 

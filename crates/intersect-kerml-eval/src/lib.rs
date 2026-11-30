@@ -10,6 +10,7 @@ pub mod binding_units;
 mod condition;
 mod context;
 pub mod continuous_analysis;
+pub mod coupled_ode;
 mod error;
 mod eval;
 mod evaluable;

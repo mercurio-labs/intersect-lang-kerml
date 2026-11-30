@@ -97,10 +97,15 @@ Recording every 5 s instead of every 1 s does not move either moment.
 
 ## Limits
 
-One component in a run may stop its step early. Two stopping at different
-times would need one of them rolled back, and the run is refused. A crossing
-level is fixed before the run, so it must be a model attribute with a value.
-Times are whole milliseconds.
+Two components may stop their steps early at different times only if each can
+save its state: the one that went further is brought back. A state machine can,
+and so can an FMU that hands over its state; these two FMUs do. A crossing level
+is fixed before the run, so it must be a model attribute with a value. Times
+are whole milliseconds.
+
+Each recorded trace carries the plan it ran under `plan.locked`, with the
+SHA-256 of both FMU files and of the lowered SysML inputs, so it says exactly
+what ran.
 
 ## Verified with
 

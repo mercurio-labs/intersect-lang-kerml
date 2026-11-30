@@ -8,6 +8,8 @@ mod conditions;
 mod control;
 #[path = "core.rs"]
 mod core;
+#[path = "coupled_ode.rs"]
+mod coupled_ode;
 #[path = "data.rs"]
 mod data;
 #[path = "evaluable.rs"]
