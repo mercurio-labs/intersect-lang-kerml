@@ -270,6 +270,8 @@ impl Host {
             "evaluation/evaluate" => self.evaluate_site(params),
             "execution/sites" => self.execution_sites(params),
             "execution/lower" => self.execution_lower(params),
+            "execution/key" => self.execution_key(params),
+            "execution/units" => self.execution_units(),
             "workspace/analyze" => match serde_json::from_value(params.clone()) {
                 Ok(request) => self.analyze(request),
                 Err(error) => {

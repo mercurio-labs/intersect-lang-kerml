@@ -5,6 +5,7 @@
 use super::{Host, views::key};
 use intersect_kerml_eval::{
     EvalMode, Evaluator, Model,
+    binding_units::binding_units,
     state_hooks::RcoreChartHooks,
     state_lowering::{ENGINE_ID, LoweredStateMachine, VALUES_ENGINE_ID},
 };
@@ -61,6 +62,33 @@ impl Host {
         Ok(json!({"revision": self.revision, "sites": sites}))
     }
 
+    fn key_of(model: &Model, evaluator: &Evaluator<'_>, name: &str) -> Result<String, String> {
+        let identity = evaluator
+            .resolve_target(name)
+            .and_then(|element| evaluator.identity(element))
+            .map_err(|error| error.to_string())?;
+        model
+            .lookup(&identity)
+            .ok_or_else(|| format!("{name} is not in the current model"))
+            .and_then(key)
+    }
+
+    /// The durable key of the element with a qualified name: the key scene
+    /// nodes carry as `binding.key`. An engine host uses it to say which
+    /// element something it runs stands for.
+    pub(super) fn execution_key(&self, params: &Value) -> Result<Value, String> {
+        let model = self.evaluation_model(params)?;
+        let evaluator =
+            Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
+        let target = params["target"].as_str().ok_or("Missing target name")?;
+        Ok(json!({"revision": self.revision, "key": Self::key_of(model, &evaluator, target)?}))
+    }
+
+    /// The units a binding beside this language's models may name, as data.
+    pub(super) fn execution_units(&self) -> Result<Value, String> {
+        serde_json::to_value(binding_units()).map_err(|error| error.to_string())
+    }
+
     /// Lower one element to its engine and engine input. Element keys in the
     /// input are the durable keys scene nodes carry as `binding.key`. The
     /// element is named by `id`, or by `target`, its qualified name. A state
@@ -93,6 +121,18 @@ impl Host {
                 .ok_or("nanosPerTick must be a positive integer")?,
         };
         let keyed = |identity: &str| model.lookup(identity).and_then(|object| key(object).ok());
+        // By default an instance stands for its definition. A caller that runs
+        // one usage of it names that usage, and the instance's key follows.
+        let stands_for = match params["for"].as_str() {
+            Some(name) => Some(Self::key_of(model, &evaluator, name)?),
+            None => None,
+        };
+        let placed = |mut input: Value| {
+            if let Some(element) = &stands_for {
+                input["element"] = json!(element);
+            }
+            input
+        };
         if !evaluator
             .is_state_definition(element)
             .map_err(|error| error.to_string())?
@@ -104,11 +144,11 @@ impl Host {
                 "revision": self.revision,
                 "engine": VALUES_ENGINE_ID,
                 "label": values.definition.name,
-                "input": values.constants_input(instance, nanos_per_tick, keyed),
+                "input": placed(values.constants_input(instance, nanos_per_tick, keyed)),
             }));
         }
         let lowered = Self::lower(model, identity)?;
-        let input = lowered.chart_input(instance, nanos_per_tick, keyed);
+        let input = placed(lowered.chart_input(instance, nanos_per_tick, keyed));
         Ok(json!({
             "revision": self.revision,
             "engine": ENGINE_ID,
