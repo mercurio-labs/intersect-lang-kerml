@@ -26,6 +26,8 @@ use intersect_text::grammar::RuntimeAdmissionLoadMode;
 mod analysis;
 #[path = "host_kpar.rs"]
 mod archives;
+#[path = "host_bind.rs"]
+mod binding;
 #[path = "host_eval.rs"]
 mod evaluation;
 use std::{
@@ -42,6 +44,7 @@ const USAGE: &str = "usage:
   intersect info   --pack PACK
   intersect eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
   intersect analyze --pack PACK --execution-profile LANGUAGE.toml [--profile NAME] --case QNAME [--inputs INPUTS.json] [--events EVENTS.json] [OPTIONS] FILE...
+  intersect bind --pack PACK --binding FILE.bind --until SECONDS [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
 FILE is a .kerml or .sysml file or a project archive (.kpar).
 options:
   --library DIR|KPAR  standard library sources (when the pack has no usable snapshot): a
@@ -60,6 +63,7 @@ enum Command {
     Info,
     Eval,
     Analyze,
+    Bind,
 }
 
 struct Options {
@@ -84,6 +88,7 @@ struct Options {
     trace: bool,
     explain: bool,
     analysis: Option<analysis::Arguments>,
+    binding: Option<binding::Arguments>,
 }
 
 fn options(args: &[String]) -> Result<Options, String> {
@@ -94,6 +99,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         Some("info") => Command::Info,
         Some("eval") => Command::Eval,
         Some("analyze") => Command::Analyze,
+        Some("bind") => Command::Bind,
         Some("--help" | "-h" | "help") | None => return Err(USAGE.into()),
         Some(other) => return Err(format!("unknown command '{other}'\n{USAGE}")),
     };
@@ -119,6 +125,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         trace: false,
         explain: false,
         analysis: (command == Command::Analyze).then(analysis::Arguments::default),
+        binding: (command == Command::Bind).then(binding::Arguments::default),
     };
     let mut pack = None;
     let mut eval_option = false;
@@ -139,6 +146,13 @@ fn options(args: &[String]) -> Result<Options, String> {
                     .as_mut()
                     .ok_or_else(|| format!("{arg} requires the analyze command"))?;
                 analysis.set(arg, value(arg)?)?;
+            }
+            "--binding" | "--catalog" | "--until" | "--fmu-python" => {
+                let binding = options
+                    .binding
+                    .as_mut()
+                    .ok_or_else(|| format!("{arg} requires the bind command"))?;
+                binding.set(arg, value(arg)?)?;
             }
             "--expr" => {
                 if options.expression.is_some() {
@@ -211,6 +225,12 @@ fn options(args: &[String]) -> Result<Options, String> {
             return Err("analyze does not take --format or --out".into());
         }
     }
+    if let Some(binding) = &options.binding {
+        binding.validate()?;
+        if options.format.is_some() {
+            return Err("bind does not take --format".into());
+        }
+    }
     if (options.project_name.is_some() || options.project_version.is_some())
         && options.format != Some(OutputFormat::Kpar)
     {
@@ -228,7 +248,9 @@ fn options(args: &[String]) -> Result<Options, String> {
         Command::Info if !options.files.is_empty() => {
             return Err("info takes no files".into());
         }
-        Command::Check | Command::Export | Command::Analyze if options.files.is_empty() => {
+        Command::Check | Command::Export | Command::Analyze | Command::Bind
+            if options.files.is_empty() =>
+        {
             return Err(format!("no input files\n{USAGE}"));
         }
         Command::Export if options.format.is_none() || options.out.is_none() => {
@@ -403,6 +425,7 @@ impl Timer {
 pub fn run(args: &[String]) -> Result<bool, String> {
     let options = options(args)?;
     let analysis = options.analysis.as_ref().map(analysis::load).transpose()?;
+    let binding = options.binding.as_ref().map(binding::load).transpose()?;
     let mut timer = Timer {
         enabled: options.timing,
         clock: Instant::now(),
@@ -550,6 +573,17 @@ pub fn run(args: &[String]) -> Result<bool, String> {
             let solved = analysis.run(model, &user, pack.bytes(), &prepared.key, options.json)?;
             timer.lap("analyze");
             return Ok(solved);
+        }
+        if let Some(binding) = &binding
+            && clean
+        {
+            let model = load
+                .model
+                .as_ref()
+                .ok_or("binding load produced no model")?;
+            let ran = binding.run(model, options.out.as_deref(), options.json)?;
+            timer.lap("bind");
+            return Ok(ran);
         }
         if options.command == Command::Export {
             let (Some(model), Some(format), Some(out)) =
