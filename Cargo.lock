@@ -341,7 +341,7 @@ dependencies = [
 [[package]]
 name = "intersect-run"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=ae8e7c34493e341c6790ba3c065ede98ac1c61db#ae8e7c34493e341c6790ba3c065ede98ac1c61db"
+source = "git+https://github.com/mercurio-labs/intersect-run.git?rev=57f43438fd9ea035c80f539a3749b49a9995577e#57f43438fd9ea035c80f539a3749b49a9995577e"
 dependencies = [
  "intersect-run-catalog",
  "serde",
@@ -352,7 +352,7 @@ dependencies = [
 [[package]]
 name = "intersect-run-catalog"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=ae8e7c34493e341c6790ba3c065ede98ac1c61db#ae8e7c34493e341c6790ba3c065ede98ac1c61db"
+source = "git+https://github.com/mercurio-labs/intersect-run.git?rev=57f43438fd9ea035c80f539a3749b49a9995577e#57f43438fd9ea035c80f539a3749b49a9995577e"
 
 [[package]]
 name = "intersect-text"

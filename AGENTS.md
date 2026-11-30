@@ -3,6 +3,8 @@
 Read README.md before changing source. This is the KerML/SysML language
 package of Intersect; architecture and roadmap live in the core repository
 (mercurio-labs/intersect-model and mercurio-labs/intersect-text: docs/architecture.md, docs/release-plan.md).
+Execution (the component contract, coordinator, binding language and trace) is
+mercurio-labs/intersect-run; see its docs/architecture.md.
 
 - Released consumers use the exact Model, Text and build-support crates.io
   versions. The development component APIs use canonical Git revisions through
