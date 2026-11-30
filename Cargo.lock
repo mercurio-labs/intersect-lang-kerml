@@ -189,6 +189,7 @@ dependencies = [
  "intersect-run",
  "intersect-run-catalog",
  "intersect-text",
+ "intersect-view-host",
  "serde",
  "serde_json",
  "sha2",

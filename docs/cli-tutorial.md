@@ -372,7 +372,7 @@ binding BatteryPower {
 
 ```sh
 intersect bind --pack sysml.pack --binding BatteryPower.bind --until 70 \
-  --fmu-python /path/to/python --out trace.json PowerManager.sysml
+  --fmu-python /path/to/python --workspace-root . --out trace.json PowerManager.sysml
 ```
 
 - A `sysml` participant names a state definition in the given model files. It is
@@ -387,6 +387,9 @@ intersect bind --pack sysml.pack --binding BatteryPower.bind --until 70 \
   hold a binary for this platform.
 - `--until` is the run length in seconds and must end on a communication point.
 - `--out` writes the version 2 trace. Without it, `--json` prints the trace.
+- `--workspace-root DIR` names the model files as an editor that opened `DIR`
+  does. The trace's element keys cover each file's name, so give this when the
+  trace will be shown on diagrams in the Workbench.
 
 The command prints each delivered event with the binding lines that sent it and
 the model element that reacted. Rules that act at a crossing are not supported

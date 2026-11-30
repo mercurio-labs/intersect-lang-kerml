@@ -186,10 +186,15 @@ impl Selected {
         let lowered = evaluator
             .lower_state_definition(definition)
             .map_err(|error| error.to_string())?;
-        // Without a view host, an element's key is its qualified name.
+        // The durable keys a diagram's symbols carry as `binding.key`, so a
+        // trace written here can be shown on a diagram of the same model.
         let input = lowered.chart_input(&participant.alias, NANOS_PER_TICK, |identity| {
-            let object = model.lookup(identity)?;
-            evaluator.qualified_name(object.id()).ok().flatten()
+            intersect_view_host::element_key(
+                model.lookup(identity)?,
+                &["declaredName".into(), "declaredShortName".into()],
+                &[],
+            )
+            .ok()
         });
         debug_assert_eq!(ENGINE_ID, state_machine::ENGINE_ID);
         let hooks = RcoreChartHooks::compile(&lowered.hooks)?;
@@ -330,8 +335,10 @@ impl Selected {
                 entry.label,
                 entry.component.as_deref().unwrap_or("?"),
                 cause.and_then(|cause| cause.rule.as_deref()).unwrap_or("-"),
+                // The element key is not meant to be read; the engine's own
+                // name for the cause is.
                 cause
-                    .and_then(|cause| cause.element.as_deref())
+                    .and_then(|cause| cause.label.as_deref())
                     .unwrap_or("-"),
             );
         }

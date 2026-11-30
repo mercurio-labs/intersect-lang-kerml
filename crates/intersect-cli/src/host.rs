@@ -49,6 +49,8 @@ FILE is a .kerml or .sysml file or a project archive (.kpar).
 options:
   --library DIR|KPAR  standard library sources (when the pack has no usable snapshot): a
                       folder, or the library archives (repeat --library for each)
+  --workspace-root DIR  name loose files as an editor that opened DIR does
+                      (file:///workspace/PATH), so element keys match its diagrams
   --project-path DIR  folder of .kpar files that archive inputs' usage resolves against
                       (repeatable)
   --read-only         never write the library snapshot into the pack
@@ -71,6 +73,7 @@ struct Options {
     pack: PathBuf,
     library: Vec<PathBuf>,
     project_path: Vec<PathBuf>,
+    workspace_root: Option<PathBuf>,
     project_name: Option<String>,
     project_version: Option<String>,
     read_only: bool,
@@ -108,6 +111,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         pack: PathBuf::new(),
         library: Vec::new(),
         project_path: Vec::new(),
+        workspace_root: None,
         project_name: None,
         project_version: None,
         read_only: false,
@@ -179,6 +183,7 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--pack" => pack = Some(PathBuf::from(value("--pack")?)),
             "--library" => options.library.push(value("--library")?.into()),
             "--project-path" => options.project_path.push(value("--project-path")?.into()),
+            "--workspace-root" => options.workspace_root = Some(value("--workspace-root")?.into()),
             "--project-name" => options.project_name = Some(value("--project-name")?),
             "--project-version" => options.project_version = Some(value("--project-version")?),
             "--out" | "-o" => options.out = Some(value("--out")?.into()),
@@ -315,6 +320,38 @@ fn resource_uri(path: &Path) -> String {
         .replace(' ', "%20")
 }
 
+/// The URI an editor gives a file of a folder it opened: `file:///workspace/`
+/// and the path below the folder, each segment percent-encoded. A durable
+/// element key covers its file's URI, so a trace only lines up with a diagram
+/// when both named the file the same way.
+fn workspace_uri(root: &Path, path: &Path) -> Result<String, String> {
+    let resolve = |path: &Path| {
+        path.canonicalize()
+            .map_err(|error| format!("{}: {error}", path.display()))
+    };
+    let (root, file) = (resolve(root)?, resolve(path)?);
+    let relative = file.strip_prefix(&root).map_err(|_| {
+        format!(
+            "{} is not inside the workspace root {}",
+            path.display(),
+            root.display()
+        )
+    })?;
+    let mut uri = String::from("file:///workspace");
+    for segment in relative.components() {
+        uri.push('/');
+        for byte in segment.as_os_str().to_string_lossy().bytes() {
+            // The characters JavaScript's encodeURIComponent leaves alone.
+            if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
+                uri.push(byte as char);
+            } else {
+                uri.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    Ok(uri)
+}
+
 fn read_user_files(paths: &[PathBuf]) -> Result<Vec<UserFile>, String> {
     let mut uris = BTreeMap::new();
     paths
@@ -444,7 +481,13 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         .cloned()
         .partition(|path| archives::is_archive(path));
     let (mut user, mut archives) = archives::read_archive_inputs(&inputs, &options.project_path)?;
-    user.extend(read_user_files(&loose)?);
+    let mut loose_files = read_user_files(&loose)?;
+    if let Some(root) = &options.workspace_root {
+        for file in &mut loose_files {
+            file.source.uri = workspace_uri(root, &file.path)?;
+        }
+    }
+    user.extend(loose_files);
     let mut uris = BTreeMap::new();
     for file in &user {
         if let Some(previous) = uris.insert(file.source.uri.as_str(), &file.path) {
@@ -1057,6 +1100,32 @@ mod tests {
             )
         };
         assert_eq!(readable(&diagnostic), "type: no element named 'X'");
+    }
+
+    #[test]
+    fn workspace_uris_are_what_an_editor_names_files_below_its_folder() -> Result<(), String> {
+        let root = std::env::temp_dir().join(format!("intersect-root-{}", std::process::id()));
+        let folder = root.join("power systems");
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let file = folder.join("Manager#1.sysml");
+        std::fs::write(&file, "package P;").map_err(|error| error.to_string())?;
+        assert_eq!(
+            workspace_uri(&root, &file)?,
+            "file:///workspace/power%20systems/Manager%231.sysml"
+        );
+        // The same file gets the same name however the path to it is written.
+        assert_eq!(
+            workspace_uri(
+                &folder.join(".."),
+                &folder.join(".").join("Manager#1.sysml")
+            )?,
+            "file:///workspace/power%20systems/Manager%231.sysml"
+        );
+        assert!(workspace_uri(&folder, &root.join("power systems")).is_ok());
+        let outside = std::env::temp_dir();
+        assert!(workspace_uri(&folder, &outside).is_err_and(|e| e.contains("not inside")));
+        assert!(workspace_uri(&root.join("missing"), &file).is_err());
+        Ok(())
     }
 
     #[test]
