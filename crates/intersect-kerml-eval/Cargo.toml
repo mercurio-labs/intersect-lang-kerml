@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 intersect-model.workspace = true
-intersect-run = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "a441e581d6e5ea757a2783f3634316ea8c6227dc" }
+intersect-run = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "653895682838338d1172250f721e45302177b0d8" }
 serde.workspace = true
 intersect-kerml = { path = "../intersect-kerml" }
 serde_json.workspace = true

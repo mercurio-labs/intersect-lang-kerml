@@ -33,6 +33,7 @@ mod completion;
 mod components;
 mod editing;
 mod evaluation;
+mod execution;
 mod navigation;
 mod view_commands;
 mod view_loading;
@@ -267,6 +268,8 @@ impl Host {
             "textDocument/definition" => self.definition(params),
             "evaluation/sites" => self.evaluation_sites(params),
             "evaluation/evaluate" => self.evaluate_site(params),
+            "execution/sites" => self.execution_sites(params),
+            "execution/lower" => self.execution_lower(params),
             "workspace/analyze" => match serde_json::from_value(params.clone()) {
                 Ok(request) => self.analyze(request),
                 Err(error) => {

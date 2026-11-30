@@ -1,0 +1,86 @@
+//! Handwritten host methods that lower executable elements for a Run engine.
+//!
+//! The host describes what can run and produces an engine input. It never
+//! instantiates or steps a component, so it owns no clock.
+use super::{Host, views::key};
+use intersect_kerml_eval::{
+    EvalMode, Evaluator, Model,
+    state_lowering::{ENGINE_ID, LoweredStateMachine},
+};
+use serde_json::{Value, json};
+
+impl Host {
+    fn lower(model: &Model, identity: &str) -> Result<LoweredStateMachine, String> {
+        let object = model
+            .lookup(identity)
+            .ok_or("Element no longer exists in the current model")?;
+        Evaluator::new(model, EvalMode::ModelLevel)
+            .map_err(|error| error.to_string())?
+            .lower_state_definition(object.id())
+            .map_err(|error| error.to_string())
+    }
+
+    /// List the elements of one source that an engine can run. An element that
+    /// is recognised but outside the supported subset is listed with the reason.
+    pub(super) fn execution_sites(&self, params: &Value) -> Result<Value, String> {
+        let model = self.evaluation_model(params)?;
+        let uri = params["uri"]
+            .as_str()
+            .ok_or("Missing execution source URI")?;
+        if !self.sources.contains_key(uri) {
+            return Err("Execution requires a project or dependency source".into());
+        }
+        let mut sites = Vec::new();
+        for object in model.objects().filter(|object| {
+            object.resource() == uri && object.class_key().ends_with("StateDefinition")
+        }) {
+            let mut site = json!({
+                "id": object.identity(),
+                "key": key(object)?,
+                "kind": "state-machine",
+                "engine": ENGINE_ID,
+                "uri": uri,
+                "range": self.range(object),
+            });
+            match Self::lower(model, object.identity()) {
+                Ok(lowered) => {
+                    site["label"] = json!(lowered.definition.name);
+                    site["supported"] = json!(true);
+                }
+                Err(message) => {
+                    site["supported"] = json!(false);
+                    site["message"] = json!(message);
+                }
+            }
+            sites.push(site);
+        }
+        Ok(json!({"revision": self.revision, "sites": sites}))
+    }
+
+    /// Lower one element to its engine and engine input. Element keys in the
+    /// input are the same keys views use for scene nodes.
+    pub(super) fn execution_lower(&self, params: &Value) -> Result<Value, String> {
+        let model = self.evaluation_model(params)?;
+        let identity = params["id"]
+            .as_str()
+            .ok_or("Missing execution element id")?;
+        let instance = params["instance"].as_str().unwrap_or("machine");
+        let nanos_per_tick = match &params["nanosPerTick"] {
+            Value::Null => 1_000_000,
+            value => value
+                .as_u64()
+                .filter(|nanos| *nanos > 0)
+                .ok_or("nanosPerTick must be a positive integer")?,
+        };
+        let lowered = Self::lower(model, identity)?;
+        let input = lowered.chart_input(instance, nanos_per_tick, |identity| {
+            model.lookup(identity).and_then(|object| key(object).ok())
+        });
+        Ok(json!({
+            "revision": self.revision,
+            "engine": ENGINE_ID,
+            "label": lowered.definition.name,
+            "input": input,
+        }))
+    }
+}

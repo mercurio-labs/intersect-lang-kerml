@@ -20,6 +20,9 @@ serde_json.workspace = true
 base64 = "0.22"
 sha2 = "0.10"
 
+[dev-dependencies]
+intersect-run = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "653895682838338d1172250f721e45302177b0d8" }
+
 [features]
 components = ["intersect-kerml/components", "intersect-model/components", "intersect-text/components"]
 milestone-tests = []
