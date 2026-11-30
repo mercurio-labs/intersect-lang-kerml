@@ -1,0 +1,14 @@
+binding BatteryPower {
+    battery is fmu "catalog:Battery"
+    manager is sysml "BatteryDemo::PowerManager"
+
+    every 1 s {
+        when battery.charge falls below manager.thresholdPercent %
+            send BatteryLow to manager
+
+        set battery.loadPower from manager.state {
+            Normal gives manager.normalWatts W
+            LowPower gives manager.lowPowerWatts W
+        }
+    }
+}
