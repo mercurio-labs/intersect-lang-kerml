@@ -44,7 +44,10 @@ const USAGE: &str = "usage:
   intersect info   --pack PACK
   intersect eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
   intersect analyze --pack PACK --execution-profile LANGUAGE.toml [--profile NAME] --case QNAME [--inputs INPUTS.json] [--events EVENTS.json] [OPTIONS] FILE...
-  intersect bind --pack PACK --binding FILE.bind --until SECONDS [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
+  intersect bind --pack PACK --binding FILE.bind [--until SECONDS] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [--report REPORT.json|.xml] [OPTIONS] FILE...
+  intersect compose --pack PACK --root QNAME [--out FILE.bind] [OPTIONS] FILE...
+  intersect run --pack PACK --root QNAME [--until SECONDS] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
+  intersect verify --pack PACK --root QNAME [--report REPORT.json|.xml] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
 FILE is a .kerml or .sysml file or a project archive (.kpar).
 options:
   --library DIR|KPAR  standard library sources (when the pack has no usable snapshot): a
@@ -96,13 +99,14 @@ struct Options {
 
 fn options(args: &[String]) -> Result<Options, String> {
     let mut args = args.iter();
+    let word = args.clone().next().map(String::as_str);
     let command = match args.next().map(String::as_str) {
         Some("check") => Command::Check,
         Some("export") => Command::Export,
         Some("info") => Command::Info,
         Some("eval") => Command::Eval,
         Some("analyze") => Command::Analyze,
-        Some("bind") => Command::Bind,
+        Some("bind" | "compose" | "run" | "verify") => Command::Bind,
         Some("--help" | "-h" | "help") | None => return Err(USAGE.into()),
         Some(other) => return Err(format!("unknown command '{other}'\n{USAGE}")),
     };
@@ -129,7 +133,13 @@ fn options(args: &[String]) -> Result<Options, String> {
         trace: false,
         explain: false,
         analysis: (command == Command::Analyze).then(analysis::Arguments::default),
-        binding: (command == Command::Bind).then(binding::Arguments::default),
+        binding: (command == Command::Bind).then(|| {
+            binding::Arguments::for_action(match word {
+                Some("compose") => binding::Action::Compose,
+                Some("verify") => binding::Action::Verify,
+                _ => binding::Action::Run,
+            })
+        }),
     };
     let mut pack = None;
     let mut eval_option = false;
@@ -151,7 +161,7 @@ fn options(args: &[String]) -> Result<Options, String> {
                     .ok_or_else(|| format!("{arg} requires the analyze command"))?;
                 analysis.set(arg, value(arg)?)?;
             }
-            "--binding" | "--catalog" | "--until" | "--fmu-python" => {
+            "--binding" | "--root" | "--catalog" | "--until" | "--fmu-python" | "--report" => {
                 let binding = options
                     .binding
                     .as_mut()
@@ -462,7 +472,11 @@ impl Timer {
 pub fn run(args: &[String]) -> Result<bool, String> {
     let options = options(args)?;
     let analysis = options.analysis.as_ref().map(analysis::load).transpose()?;
-    let binding = options.binding.as_ref().map(binding::load).transpose()?;
+    let binding = options
+        .binding
+        .as_ref()
+        .map(|binding| binding::load(binding, &options.files))
+        .transpose()?;
     let mut timer = Timer {
         enabled: options.timing,
         clock: Instant::now(),

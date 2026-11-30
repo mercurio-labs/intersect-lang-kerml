@@ -387,9 +387,9 @@ fn an_unsupported_construct_is_refused_by_name_rather_than_dropped() -> Result<(
     let site = &catalog["sites"][0];
     assert_eq!(site["supported"], false, "{catalog}");
     assert!(
-        site["message"]
-            .as_str()
-            .is_some_and(|message| message.contains("not lowered yet")),
+        site["message"].as_str().is_some_and(
+            |message| message.contains("nested states, attributes and other actions are not")
+        ),
         "{site}"
     );
     assert!(
@@ -398,7 +398,7 @@ fn an_unsupported_construct_is_refused_by_name_rather_than_dropped() -> Result<(
             "execution/lower",
             json!({"revision":1,"id":site["id"]})
         )
-        .is_err_and(|message| message.contains("not lowered yet"))
+        .is_err_and(|message| message.contains("other actions are not"))
     );
     Ok(())
 }
@@ -572,4 +572,171 @@ fn battery_run(
         .and_then(Coordinator::run)
         .map_err(text)?;
     serde_json::to_value(trace).map_err(|error| error.to_string())
+}
+
+/// The study example: a station, the requirement on it and the analysis case
+/// that compares two designs.
+const STATION: &str = include_str!("../../../../docs/examples/study-reserve/station.sysml");
+
+fn composed(host: &mut Host, target: &str) -> Result<String, String> {
+    let result = request(
+        host,
+        "execution/compose",
+        json!({"revision":1,"target":target}),
+    )?;
+    Ok(result["text"].as_str().ok_or("Missing text")?.to_owned())
+}
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn a_part_definition_composes_to_a_binding_with_no_hand_written_rule() -> Result<(), String> {
+    let mut host = analyzed("file:///station.sysml", STATION)?;
+    let text = composed(&mut host, "ReserveStation::Station")?;
+    assert_eq!(
+        text,
+        "binding Station {
+    battery is component \"catalog:ReserveBattery\" for \"ReserveStation::Station::battery\"
+    load is component \"catalog:Load\" for \"ReserveStation::Station::load\"
+    manager is sysml \"ReserveStation::PowerManager\" for \"ReserveStation::Station::manager\"
+
+    when battery.charge crosses below manager.thresholdPercent %
+        send conserve to manager for \"ReserveStation::PowerManager::conserve\"
+
+    set load.requestedPower from manager.state {
+        Normal gives manager.normalWatts
+        LowPower gives manager.lowPowerWatts
+    } for \"ReserveStation::Station::command\"
+    connect load.actualPower to battery.loadPower for \"ReserveStation::Station::supply\"
+
+    record battery.charge, load.actualPower, manager.state every 1 s
+    record each transition
+}
+"
+    );
+    // The text is a binding: it reads back, and prints as itself.
+    let binding = intersect_run::compose::Binding::parse(&text).map_err(|e| e.to_string())?;
+    assert_eq!(binding.to_string(), text);
+
+    // A machine with a change trigger lowers with an event named after the
+    // transition, and says what it waits for and what its states give.
+    let lowered = request(
+        &mut host,
+        "execution/lower",
+        json!({"revision":1,"target":"ReserveStation::PowerManager","instance":"manager"}),
+    )?;
+    assert_eq!(
+        lowered["input"]["chart"]["transitions"],
+        json!([{"id":"conserve","from":"Normal","event":"conserve","to":"LowPower"}])
+    );
+    let names = |list: &Value| {
+        list.as_array().map(|items| {
+            items
+                .iter()
+                .map(|item| item["name"].clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        names(&lowered["input"]["parameters"]),
+        Some(vec![
+            json!("thresholdPercent"),
+            json!("normalWatts"),
+            json!("lowPowerWatts")
+        ])
+    );
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn an_analysis_case_composes_to_a_study_with_its_requirement_and_cases() -> Result<(), String> {
+    let mut host = analyzed("file:///station.sysml", STATION)?;
+    let text = composed(&mut host, "ReserveStation::ReserveStudy")?;
+    for line in [
+        "binding ReserveStudy {",
+        "    reserve is sysml \"ReserveStation::ChargeReserve\"",
+        "    when battery.charge crosses below reserve.reservePercent %\n        record ReserveReached for \"ReserveStation::ChargeReserve\"",
+        "    run until 340 s",
+        "    measure reserveSeconds is time of ReserveReached in s",
+        "    require reserveSeconds at least reserve.minimumSeconds s for \"ReserveStation::ChargeReserve\"",
+        "    case baseline\n    case early { manager.thresholdPercent is 25 }",
+    ] {
+        assert!(text.contains(line), "missing {line:?} in\n{text}");
+    }
+    // A variable is matched by name to a feature of the part it stands for.
+    let found = request(
+        &mut host,
+        "execution/key",
+        json!({"revision":1,"target":"ReserveStation::Station::battery","features":["charge","loadPower","threshold"]}),
+    )?;
+    let features = found["features"].as_object().ok_or("Missing features")?;
+    assert_eq!(features.keys().collect::<Vec<_>>(), ["charge", "loadPower"]);
+    assert_ne!(features["charge"], found["key"]);
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn what_the_generator_does_not_read_is_refused_by_name() -> Result<(), String> {
+    let refused = |source: String, target: &str| -> Result<String, String> {
+        let mut host = analyzed("file:///station.sysml", &source)?;
+        composed(&mut host, target)
+            .err()
+            .ok_or_else(|| "the model should be refused".to_owned())
+    };
+    // An input nothing is connected to.
+    let unconnected = refused(
+        STATION.replace(
+            "        connection sense connect battery.charge to manager.charge;\n",
+            "",
+        ),
+        "ReserveStation::Station",
+    )?;
+    assert!(
+        unconnected.contains("manager.charge is not connected to anything"),
+        "{unconnected}"
+    );
+    // A state that does not say what an output is.
+    let silent = refused(
+        STATION.replace(
+            "state LowPower { entry assign requestedPower := lowPowerWatts; }",
+            "state LowPower;",
+        ),
+        "ReserveStation::Station",
+    )?;
+    assert!(
+        silent.contains("state LowPower does not say what requestedPower is"),
+        "{silent}"
+    );
+    // A condition that is not a level.
+    let shaped = refused(
+        STATION.replace(
+            "accept when charge <= thresholdPercent / 100",
+            "accept when charge * 2 > 1",
+        ),
+        "ReserveStation::Station",
+    )?;
+    assert!(
+        shaped.contains("expected `<value> <= <attribute>`"),
+        "{shaped}"
+    );
+    // A requirement that measures nothing of a run.
+    let timeless = refused(
+        STATION.replace(
+            "timeWhen(station.battery.charge <= reservePercent / 100) >= minimumSeconds",
+            "reservePercent <= minimumSeconds",
+        ),
+        "ReserveStation::ReserveStudy",
+    )?;
+    assert!(
+        timeless.contains("a requirement with no measure of a run is not studied here"),
+        "{timeless}"
+    );
+    // Something that is neither a part definition nor an analysis case.
+    let other = refused(STATION.to_owned(), "ReserveStation::PowerManager")?;
+    assert!(
+        other.contains("generated from a part definition or an analysis case definition"),
+        "{other}"
+    );
+    Ok(())
 }

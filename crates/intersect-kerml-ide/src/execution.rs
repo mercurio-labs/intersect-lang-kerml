@@ -81,7 +81,46 @@ impl Host {
         let evaluator =
             Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
         let target = params["target"].as_str().ok_or("Missing target name")?;
-        Ok(json!({"revision": self.revision, "key": Self::key_of(model, &evaluator, target)?}))
+        // A component built from a file has variables and no model. Each is
+        // matched by name to a feature of the element it stands for.
+        let mut features = serde_json::Map::new();
+        if let Some(names) = params["features"].as_array() {
+            let element = evaluator
+                .resolve_target(target)
+                .map_err(|error| error.to_string())?;
+            for name in names.iter().filter_map(Value::as_str) {
+                let found = evaluator
+                    .feature_named(element, name)
+                    .and_then(|feature| feature.map(|id| evaluator.identity(id)).transpose())
+                    .map_err(|error| error.to_string())?;
+                if let Some(found) = found.and_then(|identity| model.lookup(&identity)) {
+                    features.insert(name.to_owned(), json!(key(found)?));
+                }
+            }
+        }
+        Ok(json!({
+            "revision": self.revision,
+            "key": Self::key_of(model, &evaluator, target)?,
+            "features": features,
+        }))
+    }
+
+    /// Generate a binding from a part definition, or a binding with a study
+    /// from an analysis case definition, as `.bind` text. Nothing is run.
+    pub(super) fn execution_compose(&self, params: &Value) -> Result<Value, String> {
+        let model = self.evaluation_model(params)?;
+        let evaluator =
+            Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
+        let target = params["target"].as_str().ok_or("Missing target name")?;
+        let binding = evaluator
+            .resolve_target(target)
+            .and_then(|root| evaluator.compose(root))
+            .map_err(|error| error.to_string())?;
+        Ok(json!({
+            "revision": self.revision,
+            "name": binding.name,
+            "text": binding.to_string(),
+        }))
     }
 
     /// The units a binding beside this language's models may name, as data.

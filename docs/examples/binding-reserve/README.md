@@ -107,6 +107,9 @@ Each recorded trace carries the plan it ran under `plan.locked`, with the
 SHA-256 of both FMU files and of the lowered SysML inputs, so it says exactly
 what ran.
 
+The same study with no hand-written binding, generated from a SysML model and
+judged pass or fail, is in [study-reserve](../study-reserve/README.md).
+
 ## Verified with
 
 OpenModelica 1.28.0-dev.2162 and FMPy 0.3.27 under Python 3.13 on macOS arm64.

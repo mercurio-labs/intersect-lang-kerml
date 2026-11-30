@@ -7,6 +7,7 @@
 pub mod analysis_case;
 pub mod analysis_execution;
 pub mod binding_units;
+pub mod composition;
 mod condition;
 mod context;
 pub mod continuous_analysis;

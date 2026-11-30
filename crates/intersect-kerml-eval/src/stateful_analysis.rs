@@ -62,6 +62,9 @@ pub enum StatefulOutcome {
 pub(crate) struct TransitionParts {
     pub(crate) guards: Vec<ObjId>,
     pub(crate) effects: Vec<ObjId>,
+    /// The condition of an `accept when` trigger. Such a transition has no
+    /// item to accept; its event is named after the transition.
+    pub(crate) condition: Option<ObjId>,
 }
 
 pub(crate) struct ProjectedState {
@@ -574,6 +577,26 @@ impl Evaluator<'_> {
                 .nav
                 .error(*trigger, "expected exactly one trigger payload and no port"));
         };
+        if self.class_name(*payload)? == "ReferenceUsage"
+            && let Some(condition) = self.nav.feature_value(*payload)?
+            && self.class_name(condition)? == "TriggerInvocationExpression"
+            && let Some(parts) = parts
+        {
+            // A change trigger. Whoever composes this machine with what it
+            // watches delivers the event when the condition comes to hold.
+            parts.condition = Some(condition);
+            let identity = self.nav.object(transition)?.identity().to_owned();
+            return Ok(Transition {
+                id: Some(identity.clone()),
+                from: self.nav.object(*from)?.identity().into(),
+                to: self
+                    .nav
+                    .object(self.chart_succession_target(*succession)?)?
+                    .identity()
+                    .into(),
+                event: identity,
+            });
+        }
         if self.class_name(*payload)? != "ReferenceUsage"
             || self.nav.feature_value(*payload)?.is_some()
         {
