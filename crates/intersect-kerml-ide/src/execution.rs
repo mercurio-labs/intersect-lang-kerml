@@ -62,7 +62,7 @@ impl Host {
     }
 
     /// Lower one element to its engine and engine input. Element keys in the
-    /// input are the same keys views use for scene nodes.
+    /// input are the durable keys scene nodes carry as `binding.key`.
     pub(super) fn execution_lower(&self, params: &Value) -> Result<Value, String> {
         let model = self.evaluation_model(params)?;
         let identity = params["id"]

@@ -327,3 +327,174 @@ fn an_unsupported_construct_is_refused_by_name_rather_than_dropped() -> Result<(
     );
     Ok(())
 }
+
+/// The battery model with a state diagram of its power manager.
+const BATTERY_WITH_VIEW: &str = "package BatteryDemo {
+    private import ScalarValues::*;
+    private import StandardViewDefinitions::*;
+    item def BatteryLow;
+    state def PowerManager {
+        entry; then Normal;
+        state Normal;
+        state LowPower;
+        attribute thresholdPercent : Integer := 20;
+        attribute normalWatts : Integer := 40;
+        attribute lowPowerWatts : Integer := 10;
+        transition conserve first Normal accept BatteryLow then LowPower;
+    }
+    state manager : PowerManager;
+    view managerStates : StateTransitionView { expose manager; }
+}";
+
+/// Every durable element key under `binding` in a scene, by walking the whole
+/// response. `binding.elementId` is local to one analysis; `binding.key` is the
+/// durable key, and it is the one a trace carries.
+fn bound_elements(value: &Value, found: &mut Vec<String>) {
+    match value {
+        Value::Object(members) => {
+            if let Some(key) = members
+                .get("binding")
+                .and_then(|binding| binding["key"].as_str())
+            {
+                found.push(key.to_owned());
+            }
+            members
+                .values()
+                .for_each(|member| bound_elements(member, found));
+        }
+        Value::Array(items) => items.iter().for_each(|item| bound_elements(item, found)),
+        _ => {}
+    }
+}
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn lowered_state_keys_are_the_keys_of_the_state_diagrams_nodes() -> Result<(), String> {
+    let uri = "file:///battery.sysml";
+    let mut host = analyzed(uri, BATTERY_WITH_VIEW)?;
+    let catalog = request(
+        &mut host,
+        "execution/sites",
+        json!({"revision":1,"uri":uri}),
+    )?;
+    let site = &catalog["sites"][0];
+    let lowered = request(
+        &mut host,
+        "execution/lower",
+        json!({"revision":1,"id":site["id"],"instance":"manager"}),
+    )?;
+    let states = lowered["input"]["elements"]["states"]
+        .as_object()
+        .ok_or("the input names its states' elements")?;
+    assert_eq!(states.len(), 2, "{states:?}");
+
+    let views = request(&mut host, "views/catalog", json!({"revision":1}))?;
+    let view = views["views"]
+        .as_array()
+        .and_then(|views| views.iter().find(|view| view["name"] == "managerStates"))
+        .ok_or_else(|| format!("managerStates is in the catalog: {views}"))?;
+    let scene = request(
+        &mut host,
+        "views/scene",
+        json!({"revision":1,"viewKey":view["key"]}),
+    )?;
+    // With an output folder, keep the scene and the engine input for a viewer to use.
+    if let Some(folder) = std::env::var_os("INTERSECT_SLICE_FIXTURE_DIR") {
+        let folder = std::path::PathBuf::from(folder);
+        let write = |name: &str, value: &Value| {
+            std::fs::write(folder.join(name), value.to_string()).map_err(|e| e.to_string())
+        };
+        write("battery-manager.scene.json", &scene)?;
+        write("battery-manager.lowered.json", &lowered)?;
+        // With FMPy and the battery FMU as well, record a run whose signals
+        // carry these same keys.
+        if let (Some(python), Some(fmu)) = (
+            std::env::var_os("INTERSECT_FMPY_PYTHON"),
+            std::env::var_os("INTERSECT_BATTERY_FMU"),
+        ) {
+            let trace = battery_run(&lowered["input"], python.as_ref(), fmu.as_ref())?;
+            write("battery-manager.trace.json", &trace)?;
+        }
+    }
+    let mut drawn = Vec::new();
+    bound_elements(&scene, &mut drawn);
+    for (state, key) in states {
+        let key = key.as_str().ok_or("a state key is text")?;
+        assert!(drawn.iter().any(|bound| bound == key), "{state} is drawn");
+    }
+    // The transition the trace names as a cause is on the diagram too.
+    let conserve = lowered["input"]["elements"]["transitions"]["conserve"]
+        .as_str()
+        .ok_or("the transition has a key")?;
+    assert!(drawn.iter().any(|bound| bound == conserve));
+
+    // The descriptor carries the same keys, so a trace of this component does too.
+    let component =
+        state_machine::instantiate(&lowered["input"], &Values::new()).map_err(|e| e.to_string())?;
+    let state = component
+        .describe()
+        .variable("state")
+        .ok_or("state is declared")?
+        .clone();
+    assert_eq!(json!(state.value_elements), json!(states));
+
+    Ok(())
+}
+
+/// Run the battery FMU with a lowered manager under the battery example's binding.
+fn battery_run(
+    manager: &Value,
+    python: &std::path::Path,
+    fmu: &std::path::Path,
+) -> Result<Value, String> {
+    use intersect_run::{
+        bridge::{BridgeComponent, ProcessTransport, fmpy_command},
+        component::{Component, Unit},
+        compose::Binding,
+        coordinator::Coordinator,
+    };
+    let text = |error: intersect_run::component::ComponentError| error.to_string();
+    let binding = Binding::parse(include_str!(
+        "../../../../docs/examples/binding-battery/BatteryPower.bind"
+    ))
+    .map_err(|error| error.to_string())?;
+    let battery = BridgeComponent::connect(
+        ProcessTransport::spawn(fmpy_command(python, fmu, "battery", 1_000_000))?,
+        &Values::new(),
+    )
+    .map_err(text)?;
+    let manager = state_machine::instantiate(manager, &Values::new()).map_err(text)?;
+    let unit = |label: &str, base: &[(&str, i8)], factor: Option<f64>| {
+        let base = base
+            .iter()
+            .map(|(symbol, power)| ((*symbol).into(), *power));
+        let unit = Unit {
+            label: label.into(),
+            base: base.collect(),
+            factor,
+            offset: None,
+        };
+        (label.to_owned(), unit)
+    };
+    let watt = [("kg", 1), ("m", 2), ("s", -3)];
+    let units = [
+        unit("%", &[], Some(0.01)),
+        unit("W", &watt, None),
+        unit("s", &[("s", 1)], None),
+    ]
+    .into_iter()
+    .collect();
+    let descriptors = [battery.describe().clone(), manager.describe().clone()];
+    let plan = binding
+        .plan(
+            &descriptors.iter().collect::<Vec<_>>(),
+            &units,
+            1_000_000,
+            70_000,
+        )
+        .map_err(|error| error.to_string())?;
+    let trace = Coordinator::new(plan, vec![Box::new(battery), manager])
+        .and_then(Coordinator::run)
+        .map_err(text)?;
+    serde_json::to_value(trace).map_err(|error| error.to_string())
+}
