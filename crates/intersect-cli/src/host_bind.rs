@@ -211,7 +211,12 @@ impl Selected {
         })?;
         let file = self.catalog_dir.join(&entry.file);
         if !file.is_file() {
-            return Err(format!("{}: FMU file not found", file.display()));
+            // An FMU is built, and is rarely kept with a project.
+            let hint = entry
+                .build
+                .as_deref()
+                .map_or(String::new(), |build| format!(". To build it: {build}"));
+            return Err(format!("{}: FMU file not found{hint}", file.display()));
         }
         let mut command = fmpy_command(python, &file, &participant.alias, NANOS_PER_TICK);
         command.args(entry.bridge_arguments());

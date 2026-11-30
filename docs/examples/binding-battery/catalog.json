@@ -1,3 +1,9 @@
 {
-  "fmus": {"Battery": {"file": "Battery.fmu", "units": {"charge": "1"}}}
+  "fmus": {
+    "Battery": {
+      "file": "Battery.fmu",
+      "build": "run omc on build-fmu.mos, as README.md describes",
+      "units": {"charge": "1"}
+    }
+  }
 }

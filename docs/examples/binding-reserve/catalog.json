@@ -2,11 +2,15 @@
   "fmus": {
     "ReserveBattery": {
       "file": "ReserveBattery.fmu",
+      "build": "run omc on build-fmu.mos, as README.md describes",
       "crossings": [
         {"signal": "charge", "below": "threshold", "indicator": "low"},
         {"signal": "charge", "below": "reserveThreshold", "indicator": "atReserve"}
       ]
     },
-    "Load": {"file": "Load.fmu"}
+    "Load": {
+      "file": "Load.fmu",
+      "build": "run omc on build-fmu.mos, as README.md describes"
+    }
   }
 }
