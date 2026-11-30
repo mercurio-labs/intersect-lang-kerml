@@ -78,6 +78,13 @@ struct CatalogFmu {
     /// outputs mean, so the catalog does.
     #[serde(default)]
     crossings: Vec<CatalogCrossing>,
+    /// The qualified name of the model element this FMU stands for, so its
+    /// signals can be shown on that element's symbol.
+    #[serde(default)]
+    element: Option<String>,
+    /// Variable name to the qualified name of the model element it realises.
+    #[serde(default)]
+    elements: BTreeMap<String, String>,
 }
 
 /// `indicator` is the Boolean output the FMU raises once `signal` is at or
@@ -249,7 +256,7 @@ impl Selected {
     fn fmu(
         &self,
         participant: &Participant,
-    ) -> Result<(BridgeComponent<ProcessTransport>, &CatalogUnits), String> {
+    ) -> Result<(BridgeComponent<ProcessTransport>, &CatalogFmu), String> {
         let name = participant
             .target
             .strip_prefix("catalog:")
@@ -277,7 +284,7 @@ impl Selected {
         }
         let component = BridgeComponent::connect(ProcessTransport::spawn(command)?, &Values::new())
             .map_err(|error| error.to_string())?;
-        Ok((component, &entry.units))
+        Ok((component, entry))
     }
 
     pub(super) fn run(
@@ -310,8 +317,42 @@ impl Selected {
                     None,
                 ),
                 "fmu" => {
-                    let (component, declared) = self.fmu(participant).map_err(located)?;
-                    (Built::Fmu(Box::new(component)), Some(declared))
+                    let (mut component, entry) = self.fmu(participant).map_err(located)?;
+                    // An FMU does not know the model it stands for; the
+                    // catalog names the elements and the host finds their keys.
+                    let keyed = |name: &String| -> Result<String, String> {
+                        let element = evaluator
+                            .resolve_target(name)
+                            .and_then(|element| evaluator.identity(element))
+                            .map_err(|error| error.to_string())?;
+                        model
+                            .lookup(&element)
+                            .and_then(|object| {
+                                intersect_view_host::element_key(
+                                    object,
+                                    &["declaredName".into(), "declaredShortName".into()],
+                                    &[],
+                                )
+                                .ok()
+                            })
+                            .ok_or_else(|| format!("{name} has no element key"))
+                    };
+                    let variables = entry
+                        .elements
+                        .iter()
+                        .map(|(variable, name)| Ok((variable.clone(), keyed(name)?)))
+                        .collect::<Result<BTreeMap<_, _>, String>>()
+                        .map_err(located)?;
+                    let element = entry
+                        .element
+                        .as_ref()
+                        .map(keyed)
+                        .transpose()
+                        .map_err(located)?;
+                    component
+                        .set_elements(element, &variables)
+                        .map_err(|error| located(error.to_string()))?;
+                    (Built::Fmu(Box::new(component)), Some(&entry.units))
                 }
                 other => {
                     return Err(located(format!(
