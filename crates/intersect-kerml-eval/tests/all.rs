@@ -26,6 +26,8 @@ mod fixtures;
 mod format;
 #[path = "metadata.rs"]
 mod metadata;
+#[path = "scalar_analysis.rs"]
+mod scalar_analysis;
 #[path = "sites.rs"]
 mod sites;
 #[path = "text.rs"]

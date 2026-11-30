@@ -30,7 +30,7 @@ def run(intersect, pack, model=MODEL, events=EVENTS, *, status=0):
 
 def check_trace(report, model):
     assert report["profile"] == "stateful", report
-    assert report["engine"] == "intersect.state-affine@1", report
+    assert report["engine"] == "sysml.stateful-analysis@1", report
     trace = report["trace"]
     source = model.read_bytes()
 

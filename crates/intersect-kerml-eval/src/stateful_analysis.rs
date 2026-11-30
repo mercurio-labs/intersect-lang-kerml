@@ -2,7 +2,6 @@
 
 use crate::{
     EvalError, Evaluator, ObjId, Outcome, Value,
-    analysis_case::ScalarUnit,
     analysis_execution::{
         AnalysisBinding, AnalysisElement, AnalysisError, AnalysisInput, AnalysisSolution,
         ErrorCode, Quantity, Unit,
@@ -422,7 +421,7 @@ impl Evaluator<'_> {
     ) -> Result<f64, EvalError> {
         self.check_scalar_multiplicity(&[attribute])?;
         if self.class_name(attribute)? != "AttributeUsage"
-            || self.analysis_unit(attribute)? != ScalarUnit::Scalar
+            || self.analysis_unit(attribute)? != Unit::Scalar
             || self.nav.feature_value(attribute)?.is_none()
         {
             return Err(self.nav.error(

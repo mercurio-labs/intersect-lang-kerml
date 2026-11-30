@@ -2,7 +2,7 @@
 
 use crate::{
     Evaluator,
-    analysis_case::{ScalarUnit, SolveDescription},
+    analysis_case::SolveDescription,
     analysis_execution::{
         AnalysisBinding, AnalysisElement, AnalysisError, AnalysisInput, ErrorCode, Quantity,
         Source, Unit,
@@ -344,7 +344,7 @@ fn validate_continuous_inputs(
     for name in [state, output] {
         if name == &analysis.case.result
             || !analysis.case.parameters.get(name).is_some_and(|parameter| {
-                parameter.value.is_none() && parameter.unit == ScalarUnit::Scalar
+                parameter.value.is_none() && parameter.unit == Unit::Scalar
             })
         {
             return Err(AnalysisError::new(
@@ -365,7 +365,7 @@ fn validate_continuous_inputs(
         .case
         .parameters
         .get(&analysis.case.result)
-        .is_some_and(|parameter| parameter.unit == ScalarUnit::Scalar)
+        .is_some_and(|parameter| parameter.unit == Unit::Scalar)
     {
         return Err(AnalysisError::new(
             ErrorCode::Dimension,

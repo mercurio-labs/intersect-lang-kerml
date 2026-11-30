@@ -1,26 +1,18 @@
 //! Handwritten extraction of the scalar solve subset of SysML analysis cases.
 //! Solver selection and execution live in the linked analysis adapter.
-use crate::{EvalError, Evaluator, ObjId, Outcome, Value};
+use crate::{EvalError, Evaluator, ObjId, Outcome, Value, scalar_analysis::Unit};
 use intersect_model::core::frozen::ValueRef;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScalarUnit {
-    Scalar,
-    Litre,
-    Second,
-    LitresPerSecond,
-}
-
 pub struct Parameter {
     pub source: ObjId,
-    pub unit: ScalarUnit,
-    pub value: Option<(f64, ScalarUnit)>,
+    pub unit: Unit,
+    pub value: Option<(f64, Unit)>,
 }
 
 pub enum Term {
     Parameter(String),
-    Literal(f64, ScalarUnit),
+    Literal(f64, Unit),
     Binary {
         operator: Operator,
         left: Box<Term>,
@@ -414,16 +406,16 @@ impl Evaluator<'_> {
         Ok(None)
     }
 
-    pub(crate) fn analysis_unit(&self, parameter: ObjId) -> Result<ScalarUnit, EvalError> {
+    pub(crate) fn analysis_unit(&self, parameter: ObjId) -> Result<Unit, EvalError> {
         // Resolve by linked library identity, including imports and aliases.
         let mut unit = None;
         for id in self.nav.types(parameter)? {
             let ty = self.nav.qualified_name(id)?;
             let candidate = match ty.as_deref() {
-                Some("ISQSpaceTime::VolumeValue") => Some(ScalarUnit::Litre),
-                Some("ISQBase::DurationValue") => Some(ScalarUnit::Second),
-                Some("ISQMechanics::VolumeFlowRateValue") => Some(ScalarUnit::LitresPerSecond),
-                Some("ScalarValues::Real") => Some(ScalarUnit::Scalar),
+                Some("ISQSpaceTime::VolumeValue") => Some(Unit::Litre),
+                Some("ISQBase::DurationValue") => Some(Unit::Second),
+                Some("ISQMechanics::VolumeFlowRateValue") => Some(Unit::LitresPerSecond),
+                Some("ScalarValues::Real") => Some(Unit::Scalar),
                 _ => None,
             };
             if let Some(candidate) = candidate {
@@ -503,7 +495,7 @@ impl Evaluator<'_> {
         Ok(Term::Literal(value, unit))
     }
 
-    fn quantity(&self, expr: ObjId, case: ObjId) -> Result<(f64, ScalarUnit), EvalError> {
+    fn quantity(&self, expr: ObjId, case: ObjId) -> Result<(f64, Unit), EvalError> {
         if self.nav.is(expr, "OperatorExpression")? {
             let (operator, operands) = self.operator(expr)?;
             if operator == "[" {
@@ -516,16 +508,16 @@ impl Evaluator<'_> {
                 return Ok((self.number(*value, case)?, unit));
             }
         }
-        Ok((self.number(expr, case)?, ScalarUnit::Scalar))
+        Ok((self.number(expr, case)?, Unit::Scalar))
     }
 
-    fn unit_reference(&self, id: ObjId) -> Result<ScalarUnit, EvalError> {
+    fn unit_reference(&self, id: ObjId) -> Result<Unit, EvalError> {
         if self.nav.is(id, "FeatureReferenceExpression")?
             && let Some(referent) = self.nav.referent(id)?
         {
             return match self.nav.qualified_name(referent)?.as_deref() {
-                Some("SI::litre") => Ok(ScalarUnit::Litre),
-                Some("SI::second") => Ok(ScalarUnit::Second),
+                Some("SI::litre") => Ok(Unit::Litre),
+                Some("SI::second") => Ok(Unit::Second),
                 _ => Err(self
                     .nav
                     .error(id, "unit is outside the scalar solve profile")),
@@ -537,10 +529,10 @@ impl Evaluator<'_> {
                 && let [left, right] = operands.as_slice()
                 && self.nav.is(*left, "FeatureReferenceExpression")?
                 && self.nav.is(*right, "FeatureReferenceExpression")?
-                && self.unit_reference(*left)? == ScalarUnit::Litre
-                && self.unit_reference(*right)? == ScalarUnit::Second
+                && self.unit_reference(*left)? == Unit::Litre
+                && self.unit_reference(*right)? == Unit::Second
             {
-                return Ok(ScalarUnit::LitresPerSecond);
+                return Ok(Unit::LitresPerSecond);
             }
         }
         Err(self.nav.error(id, "unsupported analysis unit expression"))

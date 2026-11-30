@@ -2,11 +2,11 @@
 use super::{UserFile, evaluation::source_position};
 use intersect_kerml_eval::{
     EvalMode, Evaluator, Model,
-    analysis_execution::{AnalysisError, AnalysisInput},
+    analysis_execution::{self, AnalysisError, AnalysisInput},
     continuous_analysis::{ContinuousBinding, ContinuousOutcome},
     stateful_analysis::{StatefulBinding, StatefulEvent, StatefulOutcome},
 };
-use intersect_run_catalog::{Engine, HostEngine, RequestCapability, is_versioned_id};
+use intersect_run_catalog::is_versioned_id;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -16,11 +16,31 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const SCALAR_ENGINE: HostEngine = HostEngine::new(Engine::ScalarAffine, &[]);
-const STATEFUL_ENGINE: HostEngine =
-    HostEngine::new(Engine::StateAffine, &[RequestCapability::ScenarioEvents]);
-const COUPLED_ODE_ENGINE: HostEngine = HostEngine::new(Engine::CoupledOde, &[]);
-const INSTALLED_ENGINES: &[HostEngine] = &[SCALAR_ENGINE, STATEFUL_ENGINE, COUPLED_ODE_ENGINE];
+// Profile identifiers this host accepts. The first two select SysML analysis
+// evaluation and are owned here; only the last names a shared Run engine.
+const SCALAR_ID: &str = analysis_execution::ENGINE_ID;
+const STATEFUL_ID: &str = "sysml.stateful-analysis@1";
+// Earlier manifests named the two analysis profiles as shared engines. They
+// are still accepted, with a warning, and reported under the current name.
+const RENAMED: &[(&str, &str)] = &[
+    ("intersect.scalar-affine@1", SCALAR_ID),
+    ("intersect.state-affine@1", STATEFUL_ID),
+];
+
+/// The current identifier for a profile's engine and, when the manifest used
+/// an earlier name, a warning to show the user.
+fn current_id(engine: &str) -> (&str, Option<String>) {
+    match RENAMED.iter().find(|(old, _)| *old == engine) {
+        Some((old, new)) => (
+            new,
+            Some(format!(
+                "warning: engine {old} is now {new}; update the manifest"
+            )),
+        ),
+        None => (engine, None),
+    }
+}
+const COUPLED_ODE_ID: &str = "intersect.coupled-ode@1";
 
 #[derive(Default)]
 pub(super) struct Arguments {
@@ -87,12 +107,17 @@ enum Execution {
 }
 
 impl Execution {
-    fn registration(&self) -> HostEngine {
+    fn id(&self) -> &'static str {
         match self {
-            Self::Scalar => SCALAR_ENGINE,
-            Self::Stateful(_) => STATEFUL_ENGINE,
-            Self::CoupledOde(_) => COUPLED_ODE_ENGINE,
+            Self::Scalar => SCALAR_ID,
+            Self::Stateful(_) => STATEFUL_ID,
+            Self::CoupledOde(_) => COUPLED_ODE_ID,
         }
+    }
+
+    /// Only a stateful profile takes a scenario event list from the request.
+    fn accepts_events(&self) -> bool {
+        matches!(self, Self::Stateful(_))
     }
 }
 
@@ -122,23 +147,23 @@ fn select_profile(source: &str, requested: Option<&str>) -> Result<(String, Exec
         .profiles
         .remove(&name)
         .ok_or_else(|| format!("unknown execution profile {name:?}"))?;
-    let execution = match (
-        HostEngine::select(&profile.engine, INSTALLED_ENGINES).map(HostEngine::engine),
-        profile.state_machine,
-        profile.continuous,
-    ) {
-        (Some(Engine::ScalarAffine), None, None) => Execution::Scalar,
-        (Some(Engine::StateAffine), Some(binding), None) => Execution::Stateful(binding),
-        (Some(Engine::CoupledOde), None, Some(binding)) => Execution::CoupledOde(binding),
-        (Some(Engine::ScalarAffine), _, _) => {
+    let (engine, renamed) = current_id(&profile.engine);
+    if let Some(warning) = renamed {
+        eprintln!("{warning}");
+    }
+    let execution = match (engine, profile.state_machine, profile.continuous) {
+        (SCALAR_ID, None, None) => Execution::Scalar,
+        (STATEFUL_ID, Some(binding), None) => Execution::Stateful(binding),
+        (COUPLED_ODE_ID, None, Some(binding)) => Execution::CoupledOde(binding),
+        (SCALAR_ID, _, _) => {
             return Err(
                 "the scalar engine does not take a state_machine or continuous binding".into(),
             );
         }
-        (Some(Engine::StateAffine), _, _) => {
+        (STATEFUL_ID, _, _) => {
             return Err("the stateful engine requires exactly a state_machine binding".into());
         }
-        (Some(Engine::CoupledOde), _, _) => {
+        (COUPLED_ODE_ID, _, _) => {
             return Err("the coupled ODE engine requires exactly a continuous binding".into());
         }
         _ => {
@@ -180,11 +205,7 @@ pub(super) fn load(arguments: &Arguments) -> Result<Selected, String> {
     let source = read_config(path)?;
     let (name, execution) = select_profile(&source, arguments.profile.as_deref())
         .map_err(|error| format!("{}: {error}", path.display()))?;
-    if !execution
-        .registration()
-        .accepts(RequestCapability::ScenarioEvents)
-        && arguments.events.is_some()
-    {
+    if !execution.accepts_events() && arguments.events.is_some() {
         return Err("--events requires a stateful execution profile".into());
     }
     let input_source = arguments.inputs.as_deref().map(read_config).transpose()?;
@@ -323,10 +344,9 @@ impl Selected {
                 })
             })
             .collect();
-        let registration = self.execution.registration();
         let mut report = json!({
             "profile": self.name,
-            "engine": registration.engine().id(),
+            "engine": self.execution.id(),
             (field): result,
             "provenance": {
                 "manifest_sha256": self.manifest_sha256,
@@ -336,7 +356,7 @@ impl Selected {
                 "sources": sources,
             },
         });
-        if registration.accepts(RequestCapability::ScenarioEvents) {
+        if self.execution.accepts_events() {
             report["provenance"]["events_sha256"] = json!(self.events_sha256);
         }
         println!("{report}");
@@ -385,10 +405,10 @@ package_id = "example.sysml"
 default = "scalar"
 
 [execution.profiles.scalar]
-engine = "intersect.scalar-affine@1"
+engine = "sysml.scalar-analysis@1"
 
 [execution.profiles.future]
-engine = "intersect.scalar-affine@2"
+engine = "sysml.scalar-analysis@2"
 "#;
 
     #[test]
@@ -404,24 +424,39 @@ engine = "intersect.scalar-affine@2"
         let future = select_profile(MANIFEST, Some("future"))
             .err()
             .ok_or("expected failure")?;
-        assert!(future.contains("intersect.scalar-affine@2 is unavailable"));
+        assert!(future.contains("sysml.scalar-analysis@2 is unavailable"));
+        Ok(())
+    }
+
+    #[test]
+    fn accepts_earlier_profile_names_and_reports_the_current_ones() -> Result<(), String> {
+        let earlier = MANIFEST.replace(SCALAR_ID, "intersect.scalar-affine@1");
+        let (_, execution) = select_profile(&earlier, None)?;
+        assert!(matches!(execution, Execution::Scalar));
+        assert_eq!(execution.id(), "sysml.scalar-analysis@1");
+        assert_eq!(current_id(SCALAR_ID), (SCALAR_ID, None));
+        let (id, warning) = current_id("intersect.state-affine@1");
+        assert_eq!(id, "sysml.stateful-analysis@1");
+        assert!(warning.is_some_and(|text| text.contains("is now sysml.stateful-analysis@1")));
+        // Only version 1 of an earlier name maps forward.
+        assert_eq!(current_id("intersect.scalar-affine@2").1, None);
         Ok(())
     }
 
     #[test]
     fn refuses_a_catalog_engine_without_a_sysml_adapter() -> Result<(), String> {
-        let ode = MANIFEST.replace(Engine::ScalarAffine.id(), Engine::Ode.id());
+        let ode = MANIFEST.replace(SCALAR_ID, "intersect.ode@1");
         let failure = select_profile(&ode, None).err().ok_or("expected failure")?;
         assert_eq!(
             failure,
-            format!("execution engine {} is unavailable", Engine::Ode.id())
+            format!("execution engine {} is unavailable", "intersect.ode@1")
         );
         Ok(())
     }
 
     #[test]
     fn stateful_profile_requires_the_wiring_table() -> Result<(), String> {
-        let composed = MANIFEST.replace(Engine::ScalarAffine.id(), Engine::StateAffine.id());
+        let composed = MANIFEST.replace(SCALAR_ID, STATEFUL_ID);
         assert!(select_profile(&composed, None).is_err());
         let wired = format!(
             "{composed}\n[execution.profiles.scalar.state_machine]\nmachine = \"C::Tank::fillMode\"\nstate_output = \"durationSeconds\"\nanalysis_input = \"fillTime\"\nunit = \"s\"\n"
@@ -429,19 +464,13 @@ engine = "intersect.scalar-affine@2"
         assert!(
             matches!(select_profile(&wired, None)?, (_, Execution::Stateful(binding)) if binding.analysis_input == "fillTime")
         );
-        assert!(
-            select_profile(
-                &wired.replace(Engine::StateAffine.id(), Engine::ScalarAffine.id()),
-                None
-            )
-            .is_err()
-        );
+        assert!(select_profile(&wired.replace(STATEFUL_ID, SCALAR_ID), None).is_err());
         Ok(())
     }
 
     #[test]
     fn coupled_profile_requires_only_its_continuous_binding() -> Result<(), String> {
-        let missing = MANIFEST.replace(Engine::ScalarAffine.id(), Engine::CoupledOde.id());
+        let missing = MANIFEST.replace(SCALAR_ID, COUPLED_ODE_ID);
         assert!(select_profile(&missing, None).is_err());
         let example = include_str!("../../../docs/examples/sysml-execution-profile/language.toml");
         assert!(matches!(
@@ -459,8 +488,8 @@ engine = "intersect.scalar-affine@2"
         assert!(select_profile(&no_default, Some("scalar")).is_ok());
         for malformed in [
             MANIFEST.replace("default = \"scalar\"", "default = \"other\""),
-            MANIFEST.replace("intersect.scalar-affine@1", "intersect.scalar-affine"),
-            MANIFEST.replace("intersect.scalar-affine@1", "intersect.scalar-affine@01"),
+            MANIFEST.replace("sysml.scalar-analysis@1", "sysml.scalar-analysis"),
+            MANIFEST.replace("sysml.scalar-analysis@1", "sysml.scalar-analysis@01"),
             MANIFEST.replace(
                 "[execution.profiles.scalar]",
                 "[execution.profiles.\"a b\"]",

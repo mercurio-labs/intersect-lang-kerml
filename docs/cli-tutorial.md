@@ -191,7 +191,7 @@ supplies the default profile.
 default = "sizing"
 
 [execution.profiles.sizing]
-engine = "intersect.scalar-affine@1"
+engine = "sysml.scalar-analysis@1"
 ```
 
 Build the CLI and prepare an identity-matched SysML pack using the steps above.

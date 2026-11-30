@@ -43,7 +43,7 @@ def run(intersect, pack, case, *, inputs=None, profile=None, manifest=None, mode
 
 
 def assert_quantity(report, value, model, subject):
-    assert report["engine"] == "intersect.scalar-affine@1", report
+    assert report["engine"] == "sysml.scalar-analysis@1", report
     assert report["profile"] == "sizing", report
     solution = report["solution"]
     assert solution["result_name"] == "flow", report
@@ -160,7 +160,7 @@ def main():
             encoding="utf-8",
         )
         unsupported = run(intersect, pack, "sizeInlet", manifest=manifest, status=2)
-        assert "scalar-affine@99" in unsupported, unsupported
+        assert "scalar-analysis@99" in unsupported, unsupported
 
     missing = run(intersect, pack, "sizeInlet", status=1)
     assert "filltime" in missing, missing
