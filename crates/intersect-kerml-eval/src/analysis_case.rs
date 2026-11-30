@@ -538,7 +538,7 @@ impl Evaluator<'_> {
         Err(self.nav.error(id, "unsupported analysis unit expression"))
     }
 
-    fn operator(&self, expr: ObjId) -> Result<(&str, Vec<ObjId>), EvalError> {
+    pub(crate) fn operator(&self, expr: ObjId) -> Result<(&str, Vec<ObjId>), EvalError> {
         let operator = self
             .nav
             .string(expr, "OperatorExpression", "operator")?

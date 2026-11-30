@@ -20,6 +20,7 @@ mod nav;
 pub mod scalar_analysis;
 mod schema;
 mod sites;
+pub mod state_hooks;
 pub mod state_lowering;
 pub mod stateful_analysis;
 mod text;

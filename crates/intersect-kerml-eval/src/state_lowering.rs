@@ -3,11 +3,13 @@
 //!
 //! The lowering reads the linked model, never source text. It covers named
 //! states, one initial entry succession, transitions triggered by accepting an
-//! item, and attributes with a value, which become fixed parameters. Guards,
-//! effects, nested states and state actions are refused by name.
+//! item, and attributes with a value. An attribute no transition assigns is a
+//! fixed parameter; one that an effect assigns is a variable. Guards and
+//! effects are compiled to Rcore functions over those attributes. Nested
+//! states, state actions and anything else are refused by name.
 
-use crate::{EvalError, Evaluator, ObjId, Outcome, Value};
-use serde::Serialize;
+use crate::{EvalError, Evaluator, ObjId, Outcome, Value, stateful_analysis::TransitionParts};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -41,6 +43,32 @@ pub struct LoweredParameter {
     pub value: Json,
 }
 
+/// One assignment an effect makes: the variable and the function that
+/// computes its new value from the values before the transition.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoweredAssignment {
+    pub variable: String,
+    pub function: String,
+}
+
+/// The compiled guards and effects of one state machine.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoweredHooks {
+    /// Rcore source declaring every function named below. Empty when the
+    /// machine has no guard or effect.
+    pub source: String,
+    /// The attribute each function takes, in order, with its contract type.
+    pub arguments: Vec<(String, String)>,
+    /// Guard hook name to the Boolean function that decides it.
+    pub guards: BTreeMap<String, String>,
+    /// Effect hook name to its assignments.
+    pub effects: BTreeMap<String, Vec<LoweredAssignment>>,
+    /// Transition name to its guard hook.
+    pub transition_guards: BTreeMap<String, String>,
+    /// Transition name to its effect hook.
+    pub transition_effects: BTreeMap<String, String>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LoweredStateMachine {
     /// The state definition, named by its qualified name.
@@ -50,6 +78,9 @@ pub struct LoweredStateMachine {
     pub events: Vec<LoweredElement>,
     pub transitions: Vec<LoweredTransition>,
     pub parameters: Vec<LoweredParameter>,
+    /// Attributes a transition effect assigns.
+    pub variables: Vec<LoweredParameter>,
+    pub hooks: LoweredHooks,
 }
 
 impl LoweredStateMachine {
@@ -81,6 +112,12 @@ impl LoweredStateMachine {
                 .iter()
                 .map(|item| (item.name.as_str(), item.identity.as_str())),
         );
+        let valued = |item: &LoweredParameter| {
+            json!({
+                "name": item.name, "type": item.value_type, "value": item.value,
+                "element": key(&item.identity),
+            })
+        };
         json!({
             "id": instance,
             "element": key(&self.definition.identity),
@@ -94,10 +131,12 @@ impl LoweredStateMachine {
                 "immediate": true,
             },
             "elements": {"transitions": transitions, "events": events},
-            "parameters": self.parameters.iter().map(|item| json!({
-                "name": item.name, "type": item.value_type, "value": item.value,
-                "element": key(&item.identity),
-            })).collect::<Vec<_>>(),
+            "parameters": self.parameters.iter().map(valued).collect::<Vec<_>>(),
+            "variables": self.variables.iter().map(valued).collect::<Vec<_>>(),
+            "hooks": {
+                "guards": self.hooks.transition_guards,
+                "effects": self.hooks.transition_effects,
+            },
         })
     }
 }
@@ -130,7 +169,8 @@ impl Evaluator<'_> {
         let mut states: Vec<LoweredElement> = Vec::new();
         let mut names = BTreeSet::new();
         let mut transition_ids = Vec::new();
-        let mut parameters = Vec::new();
+        let mut attributes: Vec<(ObjId, LoweredParameter)> = Vec::new();
+        let mut actions: Vec<(ObjId, String)> = Vec::new();
         let mut entry = None;
         let mut succession = None;
         let mut previous = None;
@@ -175,7 +215,7 @@ impl Evaluator<'_> {
                                 .nav
                                 .error(member, "attribute name clashes with a state or variable"));
                         }
-                        parameters.push(self.lower_parameter(member, definition, name)?);
+                        attributes.push((member, self.lower_parameter(member, definition, name)?));
                     }
                     ("FeatureMembership", "TransitionUsage") => transition_ids.push(member),
                     ("FeatureMembership", "SuccessionAsUsage")
@@ -184,10 +224,7 @@ impl Evaluator<'_> {
                         succession = Some(member);
                     }
                     ("FeatureMembership", "ActionUsage") => {
-                        return Err(self.nav.error(
-                            member,
-                            "actions performed by transitions are not lowered yet",
-                        ));
+                        actions.push((member, declared(member, "an action")?));
                     }
                     (_, "Documentation" | "Comment") => continue,
                     _ => {
@@ -222,7 +259,11 @@ impl Evaluator<'_> {
         let mut signals = BTreeMap::new();
         let mut projected = Vec::with_capacity(transition_ids.len());
         for id in &transition_ids {
-            projected.push(self.project_transition(*id, &mut signals)?);
+            let mut parts = TransitionParts::default();
+            projected.push((
+                self.project_transition_with(*id, &mut signals, Some(&mut parts))?,
+                parts,
+            ));
         }
         // An event is named by its item's own name; two items that share one
         // across packages cannot both be delivered by name.
@@ -246,7 +287,9 @@ impl Evaluator<'_> {
         }
         let mut transitions = Vec::with_capacity(projected.len());
         let mut transition_names = BTreeSet::new();
-        for (index, (id, transition)) in transition_ids.iter().zip(projected).enumerate() {
+        let mut compiler = HookCompiler::new(self, &attributes);
+        let mut effect_hooks: BTreeMap<ObjId, String> = BTreeMap::new();
+        for (index, (id, (transition, parts))) in transition_ids.iter().zip(projected).enumerate() {
             let name = self
                 .nav
                 .string(*id, "Element", "declaredName")?
@@ -259,6 +302,30 @@ impl Evaluator<'_> {
                 .find(|event| event.identity == transition.event)
                 .map(|event| event.name.clone())
                 .ok_or_else(|| self.nav.error(*id, "transition trigger was not resolved"))?;
+            match parts.guards.as_slice() {
+                [] => {}
+                [guard] => {
+                    let hook = compiler.guard(index, *guard)?;
+                    compiler.hooks.transition_guards.insert(name.clone(), hook);
+                }
+                _ => return Err(self.nav.error(*id, "a transition may have one guard")),
+            }
+            match parts.effects.as_slice() {
+                [] => {}
+                [effect] => {
+                    let action = self.performed_action(*effect, &actions)?;
+                    let hook = match effect_hooks.get(&action) {
+                        Some(hook) => hook.clone(),
+                        None => {
+                            let hook = compiler.effect(effect_hooks.len(), action)?;
+                            effect_hooks.insert(action, hook.clone());
+                            hook
+                        }
+                    };
+                    compiler.hooks.transition_effects.insert(name.clone(), hook);
+                }
+                _ => return Err(self.nav.error(*id, "a transition may have one effect")),
+            }
             transitions.push(LoweredTransition {
                 name,
                 identity: self.nav.object(*id)?.identity().into(),
@@ -271,6 +338,20 @@ impl Evaluator<'_> {
             self.nav
                 .error(definition, "state definition must have a qualified name")
         })?;
+        // An action no transition performs is still checked, so an unsupported
+        // one is reported rather than silently ignored.
+        for (action, _) in &actions {
+            if !effect_hooks.contains_key(action) {
+                compiler.assignments(*action)?;
+            }
+        }
+        let (hooks, assigned) = compiler.finish();
+        let (variables, parameters) = attributes
+            .into_iter()
+            .partition::<Vec<_>, _>(|(id, _)| assigned.contains(id));
+        let strip = |items: Vec<(ObjId, LoweredParameter)>| {
+            items.into_iter().map(|(_, item)| item).collect::<Vec<_>>()
+        };
         Ok(LoweredStateMachine {
             definition: LoweredElement {
                 name,
@@ -280,8 +361,33 @@ impl Evaluator<'_> {
             states,
             events,
             transitions,
-            parameters,
+            parameters: strip(parameters),
+            variables: strip(variables),
+            hooks,
         })
+    }
+
+    /// The named action of this definition that a transition's `do` performs.
+    fn performed_action(
+        &self,
+        effect: ObjId,
+        actions: &[(ObjId, String)],
+    ) -> Result<ObjId, EvalError> {
+        let unsupported = || {
+            self.nav.error(
+                effect,
+                "a transition effect must perform a named action of the state definition",
+            )
+        };
+        if self.class_name(effect)? != "PerformActionUsage" {
+            return Err(unsupported());
+        }
+        // A `do name` is a reference subsetting of the named action.
+        let referenced = self.nav.generals(effect)?;
+        match referenced.as_slice() {
+            [action] if actions.iter().any(|(known, _)| known == action) => Ok(*action),
+            _ => Err(unsupported()),
+        }
     }
 
     fn check_flat_state(&self, state: ObjId) -> Result<(), EvalError> {
@@ -341,5 +447,261 @@ impl Evaluator<'_> {
             value_type,
             value,
         })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ty {
+    Int,
+    Real,
+    Bool,
+}
+
+impl Ty {
+    fn rcore(self) -> &'static str {
+        match self {
+            Self::Int => "Int64",
+            Self::Real => "Float64",
+            Self::Bool => "Bool",
+        }
+    }
+}
+
+/// Compiles guard expressions and effect assignments to Rcore functions. Every
+/// function takes all of the machine's attributes, in declaration order.
+struct HookCompiler<'a, 'm> {
+    eval: &'a Evaluator<'m>,
+    attributes: Vec<(ObjId, String, Ty)>,
+    signature: String,
+    functions: Vec<String>,
+    hooks: LoweredHooks,
+    assigned: BTreeSet<ObjId>,
+}
+
+impl<'a, 'm> HookCompiler<'a, 'm> {
+    fn new(eval: &'a Evaluator<'m>, attributes: &[(ObjId, LoweredParameter)]) -> Self {
+        // An attribute whose name or type an expression cannot use is left out;
+        // an expression that refers to it is then refused where it does so.
+        let usable = attributes
+            .iter()
+            .filter_map(|(id, item)| {
+                let ty = match item.value_type {
+                    "int" => Ty::Int,
+                    "real" => Ty::Real,
+                    "bool" => Ty::Bool,
+                    _ => return None,
+                };
+                let mut characters = item.name.chars();
+                let plain = characters
+                    .next()
+                    .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+                    && characters.all(|c| c.is_ascii_alphanumeric() || c == '_');
+                plain.then(|| (*id, item.name.clone(), ty))
+            })
+            .collect::<Vec<_>>();
+        let signature = usable
+            .iter()
+            .map(|(_, name, ty)| format!("{name}:{}", ty.rcore()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Self {
+            eval,
+            hooks: LoweredHooks {
+                arguments: attributes
+                    .iter()
+                    .filter(|(id, _)| usable.iter().any(|(known, _, _)| known == id))
+                    .map(|(_, item)| (item.name.clone(), item.value_type.to_owned()))
+                    .collect(),
+                ..LoweredHooks::default()
+            },
+            attributes: usable,
+            signature,
+            functions: Vec::new(),
+            assigned: BTreeSet::new(),
+        }
+    }
+
+    fn declare(&mut self, function: &str, result: Ty, body: &str) {
+        self.functions.push(format!(
+            "pub fn {function}({})->{} = {body};",
+            self.signature,
+            result.rcore()
+        ));
+    }
+
+    fn guard(&mut self, index: usize, expression: ObjId) -> Result<String, EvalError> {
+        let (body, ty) = self.expression(expression, 0)?;
+        if ty != Ty::Bool {
+            return Err(self
+                .eval
+                .nav
+                .error(expression, "a transition guard must be Boolean"));
+        }
+        let function = format!("guard_{index}");
+        self.declare(&function, Ty::Bool, &body);
+        self.hooks.guards.insert(function.clone(), function.clone());
+        Ok(function)
+    }
+
+    /// The assignments of one action, each as (attribute, value expression).
+    fn assignments(&self, action: ObjId) -> Result<Vec<(ObjId, ObjId)>, EvalError> {
+        let nav = &self.eval.nav;
+        let unsupported = |at| {
+            nav.error(
+                at,
+                "an effect action may only assign attributes of its state machine",
+            )
+        };
+        let mut result = Vec::new();
+        for rel in nav.relationships(action)? {
+            for member in nav.owned(rel)? {
+                match self.eval.class_name(member)? {
+                    "Documentation" | "Comment" => continue,
+                    "AssignmentActionUsage" => {}
+                    _ => return Err(unsupported(member)),
+                }
+                let target = nav.referent(member)?.ok_or_else(|| unsupported(member))?;
+                let mut values = Vec::new();
+                for parameter in nav.owned_features(member)? {
+                    if let Some(value) = nav.feature_value(parameter)? {
+                        values.push(value);
+                    }
+                }
+                let [value] = values.as_slice() else {
+                    return Err(unsupported(member));
+                };
+                if result.iter().any(|(known, _)| *known == target) {
+                    return Err(nav.error(member, "an effect assigns the same attribute twice"));
+                }
+                result.push((target, *value));
+            }
+        }
+        Ok(result)
+    }
+
+    fn effect(&mut self, index: usize, action: ObjId) -> Result<String, EvalError> {
+        let assignments = self.assignments(action)?;
+        let hook = format!("effect_{index}");
+        let mut lowered = Vec::new();
+        for (target, value) in &assignments {
+            let (name, declared) = self
+                .attributes
+                .iter()
+                .find(|(id, _, _)| id == target)
+                .map(|(_, name, ty)| (name.clone(), *ty))
+                .ok_or_else(|| {
+                    self.eval.nav.error(
+                        *value,
+                        "an effect may only assign a numeric or Boolean attribute of its state machine",
+                    )
+                })?;
+            let (body, ty) = self.expression(*value, 0)?;
+            if ty != declared {
+                return Err(self.eval.nav.error(
+                    *value,
+                    format!("the value assigned to {name} has a different type"),
+                ));
+            }
+            let function = format!("{hook}_{name}");
+            self.declare(&function, declared, &body);
+            self.assigned.insert(*target);
+            lowered.push(LoweredAssignment {
+                variable: name,
+                function,
+            });
+        }
+        self.hooks.effects.insert(hook.clone(), lowered);
+        Ok(hook)
+    }
+
+    /// Rcore text for one expression and its type. Every operation is
+    /// parenthesised, so SysML precedence is carried by structure.
+    fn expression(&self, expr: ObjId, depth: usize) -> Result<(String, Ty), EvalError> {
+        let nav = &self.eval.nav;
+        if depth > 32 {
+            return Err(nav.error(expr, "expression is nested too deeply"));
+        }
+        if nav.is(expr, "FeatureReferenceExpression")? {
+            let referent = nav.referent(expr)?;
+            // The second operand of `and` and `or` is a nested expression that
+            // is evaluated only when needed; lower what it computes.
+            if let Some(body) = referent
+                && nav.is(body, "Expression")?
+            {
+                return self.expression(body, depth + 1);
+            }
+            return self
+                .attributes
+                .iter()
+                .find(|(id, _, _)| Some(*id) == referent)
+                .map(|(_, name, ty)| (name.clone(), *ty))
+                .ok_or_else(|| {
+                    nav.error(
+                        expr,
+                        "an expression may only read numeric or Boolean attributes of its state machine",
+                    )
+                });
+        }
+        if nav.is(expr, "OperatorExpression")? {
+            let (operator, operands) = self.eval.operator(expr)?;
+            let lowered = operands
+                .iter()
+                .map(|operand| self.expression(*operand, depth + 1))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mismatch = || {
+                nav.error(
+                    expr,
+                    format!("operands of {operator} have unsupported types"),
+                )
+            };
+            return match (operator, lowered.as_slice()) {
+                ("-", [(value, ty)]) if *ty != Ty::Bool => Ok((format!("(-{value})"), *ty)),
+                ("not", [(value, Ty::Bool)]) => Ok((format!("(!{value})"), Ty::Bool)),
+                ("+" | "-" | "*" | "/", [(left, a), (right, b)]) if a == b && *a != Ty::Bool => {
+                    Ok((format!("({left} {operator} {right})"), *a))
+                }
+                ("<" | "<=" | ">" | ">=", [(left, a), (right, b)]) if a == b && *a != Ty::Bool => {
+                    Ok((format!("({left} {operator} {right})"), Ty::Bool))
+                }
+                ("==" | "!=", [(left, a), (right, b)]) if a == b => {
+                    Ok((format!("({left} {operator} {right})"), Ty::Bool))
+                }
+                ("and" | "&", [(left, Ty::Bool), (right, Ty::Bool)]) => {
+                    Ok((format!("({left} && {right})"), Ty::Bool))
+                }
+                ("or" | "|", [(left, Ty::Bool), (right, Ty::Bool)]) => {
+                    Ok((format!("({left} || {right})"), Ty::Bool))
+                }
+                (
+                    "+" | "-" | "*" | "/" | "<" | "<=" | ">" | ">=" | "==" | "!=" | "and" | "or"
+                    | "&" | "|" | "not",
+                    _,
+                ) => Err(mismatch()),
+                _ => Err(nav.error(expr, format!("operator {operator} is not lowered yet"))),
+            };
+        }
+        if nav.is(expr, "LiteralExpression")?
+            && let Outcome::Values(values) = self.eval.evaluate(expr, None)?
+        {
+            match values.as_slice() {
+                [Value::Int(value)] => return Ok((format!("{value}"), Ty::Int)),
+                [Value::Real(value)] if value.is_finite() => {
+                    return Ok((format!("{value:?}"), Ty::Real));
+                }
+                [Value::Bool(value)] => return Ok((format!("{value}"), Ty::Bool)),
+                _ => {}
+            }
+        }
+        Err(nav.error(expr, "this expression is not lowered yet"))
+    }
+
+    fn finish(mut self) -> (LoweredHooks, BTreeSet<ObjId>) {
+        if !self.functions.is_empty() {
+            self.hooks.source = format!(
+                "rcore 1;\npackage sysml.lowered version \"1\";\n\n{}\n",
+                self.functions.join("\n")
+            );
+        }
+        (self.hooks, self.assigned)
     }
 }

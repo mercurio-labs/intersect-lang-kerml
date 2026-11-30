@@ -5,6 +5,7 @@
 use super::{Host, views::key};
 use intersect_kerml_eval::{
     EvalMode, Evaluator, Model,
+    state_hooks::RcoreChartHooks,
     state_lowering::{ENGINE_ID, LoweredStateMachine},
 };
 use serde_json::{Value, json};
@@ -14,10 +15,13 @@ impl Host {
         let object = model
             .lookup(identity)
             .ok_or("Element no longer exists in the current model")?;
-        Evaluator::new(model, EvalMode::ModelLevel)
+        let lowered = Evaluator::new(model, EvalMode::ModelLevel)
             .map_err(|error| error.to_string())?
             .lower_state_definition(object.id())
-            .map_err(|error| error.to_string())
+            .map_err(|error| error.to_string())?;
+        // A lowering whose guards or effects do not compile is not supported.
+        RcoreChartHooks::compile(&lowered.hooks)?;
+        Ok(lowered)
     }
 
     /// List the elements of one source that an engine can run. An element that
@@ -81,6 +85,9 @@ impl Host {
             "engine": ENGINE_ID,
             "label": lowered.definition.name,
             "input": input,
+            // The Rcore functions the input's guard and effect hooks name. An
+            // engine host compiles them; the language host does not run them.
+            "hooks": lowered.hooks,
         }))
     }
 }

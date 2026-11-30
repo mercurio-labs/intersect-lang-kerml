@@ -57,6 +57,13 @@ pub enum StatefulOutcome {
     Rejected { reason: String },
 }
 
+/// The guard expressions and effect actions a transition owns.
+#[derive(Default)]
+pub(crate) struct TransitionParts {
+    pub(crate) guards: Vec<ObjId>,
+    pub(crate) effects: Vec<ObjId>,
+}
+
 pub(crate) struct ProjectedState {
     pub(crate) element: AnalysisElement,
     pub(crate) name: String,
@@ -475,6 +482,17 @@ impl Evaluator<'_> {
         transition: ObjId,
         signals: &mut BTreeMap<String, String>,
     ) -> Result<Transition, EvalError> {
+        self.project_transition_with(transition, signals, None)
+    }
+
+    /// As [`Self::project_transition`]. With `parts`, a guard expression and an
+    /// effect action are returned to the caller instead of being refused.
+    pub(crate) fn project_transition_with(
+        &self,
+        transition: ObjId,
+        signals: &mut BTreeMap<String, String>,
+        mut parts: Option<&mut TransitionParts>,
+    ) -> Result<Transition, EvalError> {
         let mut sources = Vec::new();
         let mut successions = Vec::new();
         let mut triggers = Vec::new();
@@ -484,12 +502,20 @@ impl Evaluator<'_> {
                     sources.extend(self.nav.refs(rel, "Membership", "memberElement")?)
                 }
                 "TransitionFeatureMembership" => {
-                    if !self.chart_kind(rel, "trigger")? {
+                    if self.chart_kind(rel, "trigger")? {
+                        triggers.extend(self.nav.owned(rel)?);
+                    } else if let Some(parts) = parts.as_deref_mut() {
+                        let slot = if self.chart_kind(rel, "guard")? {
+                            &mut parts.guards
+                        } else {
+                            &mut parts.effects
+                        };
+                        slot.extend(self.nav.owned(rel)?);
+                    } else {
                         return Err(self
                             .nav
                             .error(rel, "transition guards and effects are unsupported"));
                     }
-                    triggers.extend(self.nav.owned(rel)?);
                 }
                 "OwningMembership" => {
                     for child in self.nav.owned(rel)? {
