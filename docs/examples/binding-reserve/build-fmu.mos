@@ -1,0 +1,5 @@
+loadFile("EventStation.mo");
+buildModelFMU(EventStation.ReserveBattery, version="3.0", fmuType="cs", fileNamePrefix="ReserveBattery");
+getErrorString();
+buildModelFMU(EventStation.Load, version="2.0", fmuType="cs", fileNamePrefix="Load");
+getErrorString();

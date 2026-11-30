@@ -6,7 +6,7 @@ use super::{Host, views::key};
 use intersect_kerml_eval::{
     EvalMode, Evaluator, Model,
     state_hooks::RcoreChartHooks,
-    state_lowering::{ENGINE_ID, LoweredStateMachine},
+    state_lowering::{ENGINE_ID, LoweredStateMachine, VALUES_ENGINE_ID},
 };
 use serde_json::{Value, json};
 
@@ -62,12 +62,28 @@ impl Host {
     }
 
     /// Lower one element to its engine and engine input. Element keys in the
-    /// input are the durable keys scene nodes carry as `binding.key`.
+    /// input are the durable keys scene nodes carry as `binding.key`. The
+    /// element is named by `id`, or by `target`, its qualified name. A state
+    /// definition runs as a chart; any other definition only holds the values
+    /// of its attributes.
     pub(super) fn execution_lower(&self, params: &Value) -> Result<Value, String> {
         let model = self.evaluation_model(params)?;
-        let identity = params["id"]
-            .as_str()
-            .ok_or("Missing execution element id")?;
+        let evaluator =
+            Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
+        let element = match (params["id"].as_str(), params["target"].as_str()) {
+            (Some(identity), _) => model
+                .lookup(identity)
+                .ok_or("Element no longer exists in the current model")?
+                .id(),
+            (None, Some(target)) => evaluator
+                .resolve_target(target)
+                .map_err(|error| error.to_string())?,
+            (None, None) => return Err("Missing execution element id".into()),
+        };
+        let identity = evaluator
+            .identity(element)
+            .map_err(|error| error.to_string())?;
+        let identity = identity.as_str();
         let instance = params["instance"].as_str().unwrap_or("machine");
         let nanos_per_tick = match &params["nanosPerTick"] {
             Value::Null => 1_000_000,
@@ -76,10 +92,23 @@ impl Host {
                 .filter(|nanos| *nanos > 0)
                 .ok_or("nanosPerTick must be a positive integer")?,
         };
+        let keyed = |identity: &str| model.lookup(identity).and_then(|object| key(object).ok());
+        if !evaluator
+            .is_state_definition(element)
+            .map_err(|error| error.to_string())?
+        {
+            let values = evaluator
+                .lower_fixed_values(element)
+                .map_err(|error| error.to_string())?;
+            return Ok(json!({
+                "revision": self.revision,
+                "engine": VALUES_ENGINE_ID,
+                "label": values.definition.name,
+                "input": values.constants_input(instance, nanos_per_tick, keyed),
+            }));
+        }
         let lowered = Self::lower(model, identity)?;
-        let input = lowered.chart_input(instance, nanos_per_tick, |identity| {
-            model.lookup(identity).and_then(|object| key(object).ok())
-        });
+        let input = lowered.chart_input(instance, nanos_per_tick, keyed);
         Ok(json!({
             "revision": self.revision,
             "engine": ENGINE_ID,

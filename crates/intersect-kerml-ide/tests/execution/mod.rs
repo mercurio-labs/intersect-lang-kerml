@@ -188,6 +188,64 @@ fn a_linked_state_definition_lowers_to_a_component_that_runs() -> Result<(), Str
     Ok(())
 }
 
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn a_requirement_lowers_by_name_to_the_values_it_states() -> Result<(), String> {
+    let uri = "file:///reserve.sysml";
+    let source = BATTERY.replace(
+        "    item def BatteryLow;",
+        "    requirement def ChargeReserve {
+        doc /* The station keeps a reserve. */
+        attribute reservePercent : Integer := 10;
+        attribute minimumSeconds : Integer := 300;
+        attribute owner : String;
+    }
+    item def BatteryLow;",
+    );
+    let mut host = analyzed(uri, &source)?;
+    // Only the state machine runs, so only it is listed.
+    let catalog = request(
+        &mut host,
+        "execution/sites",
+        json!({"revision":1,"uri":uri}),
+    )?;
+    assert_eq!(
+        catalog["sites"].as_array().map(Vec::len),
+        Some(1),
+        "{catalog}"
+    );
+
+    let lowered = request(
+        &mut host,
+        "execution/lower",
+        json!({"revision":1,"target":"BatteryDemo::ChargeReserve","instance":"criterion"}),
+    )?;
+    assert_eq!(lowered["engine"], "intersect.constants@1");
+    assert_eq!(lowered["label"], "BatteryDemo::ChargeReserve");
+    let criterion = intersect_run::constants::instantiate(&lowered["input"], &Values::new())
+        .map_err(|e| e.to_string())?;
+    let descriptor = criterion.describe();
+    assert_eq!(descriptor.id, "criterion");
+    assert!(descriptor.element.is_some());
+    // The attribute with no value is not a value the requirement states.
+    assert_eq!(descriptor.variables.len(), 2);
+    let reserve = descriptor
+        .variable("reservePercent")
+        .ok_or("reservePercent is declared")?;
+    assert_eq!(reserve.causality, Causality::Parameter);
+    assert_eq!(reserve.start, Some(json!(10)));
+    assert!(reserve.element.is_some());
+
+    // The same request still lowers the state machine by name.
+    let manager = request(
+        &mut host,
+        "execution/lower",
+        json!({"revision":1,"target":"BatteryDemo::PowerManager"}),
+    )?;
+    assert_eq!(manager["engine"], "intersect.state-machine@1");
+    Ok(())
+}
+
 fn lowered_component(
     host: &mut Host,
     uri: &str,
