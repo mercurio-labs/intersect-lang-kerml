@@ -17,6 +17,7 @@ mod functions;
 mod library;
 mod metadata;
 mod nav;
+pub mod scalar_analysis;
 mod schema;
 mod sites;
 pub mod stateful_analysis;

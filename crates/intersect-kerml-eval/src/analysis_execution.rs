@@ -1,16 +1,18 @@
-//! Handwritten adapter from a linked SysML analysis to the shared affine solver.
+//! Handwritten adapter from a linked SysML analysis to the scalar affine solver.
 
+use crate::scalar_analysis::{Comparison, Constraint, Expression, Variable, Variables, solve};
 use crate::{
     EvalError, Evaluator, ObjId,
-    analysis_case::{Operator, ScalarUnit, SolveBody, SolveDescription, Term},
+    analysis_case::{Operator, SolveBody, SolveDescription, Term},
 };
-use intersect_run::analysis::{Comparison, Constraint, Expression, Variable, Variables, solve};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use intersect_run::analysis::{AnalysisError, ErrorCode, Quantity, Source, Unit};
+pub use crate::scalar_analysis::{AnalysisError, ErrorCode, Quantity, Source, Unit};
 
-pub const ENGINE_ID: &str = intersect_run_catalog::Engine::ScalarAffine.id();
+/// The execution-profile identifier that selects scalar analysis. SysML owns
+/// this identifier; it names an evaluation, not a Run engine.
+pub const ENGINE_ID: &str = "sysml.scalar-analysis@1";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -101,14 +103,14 @@ impl Evaluator<'_> {
 
         let mut variables = Variables::new();
         for (name, parameter) in &analysis.parameters {
-            let unit = unit_for(parameter.unit);
+            let unit = parameter.unit;
             let source = self.analysis_element(parameter.source)?.source;
             let value = parameter
                 .value
                 .map(|(value, declared)| {
                     Quantity {
                         value,
-                        unit: unit_for(declared),
+                        unit: declared,
                     }
                     .in_unit(unit, Some(&source))
                 })
@@ -293,22 +295,13 @@ fn missing_input(name: &str, variable: &Variable) -> AnalysisError {
     )
 }
 
-fn unit_for(unit: ScalarUnit) -> Unit {
-    match unit {
-        ScalarUnit::Scalar => Unit::Scalar,
-        ScalarUnit::Litre => Unit::Litre,
-        ScalarUnit::Second => Unit::Second,
-        ScalarUnit::LitresPerSecond => Unit::LitresPerSecond,
-    }
-}
-
 fn expression(term: &Term) -> Expression {
     match term {
         Term::Parameter(name) => Expression::Variable { name: name.clone() },
         Term::Literal(value, unit) => Expression::Literal {
             quantity: Quantity {
                 value: *value,
-                unit: unit_for(*unit),
+                unit: *unit,
             },
         },
         Term::Binary {
