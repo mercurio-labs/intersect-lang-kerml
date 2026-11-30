@@ -346,3 +346,48 @@ give equal bytes. The format is described in
 | `--no-library-cache` | Parse the library even when the pack holds a snapshot (debug) |
 | `--json` | Problems as JSON lines |
 | `--timing` | Phase times on stderr |
+
+## Run a binding
+
+A binding names the models that run together, their clock and the rules that
+exchange values and events between them. `intersect bind` resolves each
+participant to a component and runs them under the Run coordinator.
+
+```text
+binding BatteryPower {
+    battery is fmu "catalog:Battery"
+    manager is sysml "BatteryDemo::PowerManager"
+
+    every 1 s {
+        when battery.charge falls below manager.thresholdPercent %
+            send BatteryLow to manager
+
+        set battery.loadPower from manager.state {
+            Normal gives manager.normalWatts W
+            LowPower gives manager.lowPowerWatts W
+        }
+    }
+}
+```
+
+```sh
+intersect bind --pack sysml.pack --binding BatteryPower.bind --until 70 \
+  --fmu-python /path/to/python --out trace.json PowerManager.sysml
+```
+
+- A `sysml` participant names a state definition in the given model files. It is
+  lowered from the linked model; see the supported subset in the
+  [state lowering](../crates/intersect-kerml-eval/src/state_lowering.rs).
+- An `fmu` participant names an entry in a catalog. The catalog is
+  `catalog.json` beside the binding unless `--catalog` gives another. An entry
+  has a `file`, relative to the catalog, and may state `units` for variables
+  whose unit the FMU omits.
+- FMUs are FMI 2.0 Co-Simulation and run through FMPy. Give a Python that has
+  FMPy with `--fmu-python` or the `INTERSECT_FMPY_PYTHON` variable. The FMU must
+  hold a binary for this platform.
+- `--until` is the run length in seconds and must end on a communication point.
+- `--out` writes the version 2 trace. Without it, `--json` prints the trace.
+
+The command prints each delivered event with the binding lines that sent it and
+the model element that reacted. Rules that act at a crossing are not supported
+yet.
