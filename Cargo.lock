@@ -230,6 +230,7 @@ dependencies = [
  "intersect-kerml-eval",
  "intersect-kpar",
  "intersect-model",
+ "intersect-run",
  "intersect-text",
  "intersect-view-host",
  "intersect-views",
@@ -338,7 +339,7 @@ dependencies = [
 [[package]]
 name = "intersect-run"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=a441e581d6e5ea757a2783f3634316ea8c6227dc#a441e581d6e5ea757a2783f3634316ea8c6227dc"
+source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=1a739f6e760328794522eb68506fb5ba050fa488#1a739f6e760328794522eb68506fb5ba050fa488"
 dependencies = [
  "intersect-run-catalog",
  "serde",
@@ -348,7 +349,7 @@ dependencies = [
 [[package]]
 name = "intersect-run-catalog"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=a441e581d6e5ea757a2783f3634316ea8c6227dc#a441e581d6e5ea757a2783f3634316ea8c6227dc"
+source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=1a739f6e760328794522eb68506fb5ba050fa488#1a739f6e760328794522eb68506fb5ba050fa488"
 
 [[package]]
 name = "intersect-text"

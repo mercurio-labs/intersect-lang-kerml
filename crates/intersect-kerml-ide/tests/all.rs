@@ -1,5 +1,6 @@
 mod completion;
 mod evaluation;
+mod execution;
 mod navigation;
 mod visualization;
 

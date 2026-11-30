@@ -57,6 +57,13 @@ pub enum StatefulOutcome {
     Rejected { reason: String },
 }
 
+/// The guard expressions and effect actions a transition owns.
+#[derive(Default)]
+pub(crate) struct TransitionParts {
+    pub(crate) guards: Vec<ObjId>,
+    pub(crate) effects: Vec<ObjId>,
+}
+
 pub(crate) struct ProjectedState {
     pub(crate) element: AnalysisElement,
     pub(crate) name: String,
@@ -444,7 +451,7 @@ impl Evaluator<'_> {
         }
     }
 
-    fn check_state_attribute(&self, attribute: ObjId) -> Result<(), EvalError> {
+    pub(crate) fn check_state_attribute(&self, attribute: ObjId) -> Result<(), EvalError> {
         for rel in self.nav.relationships(attribute)? {
             match self.class_name(rel)? {
                 "FeatureTyping" | "FeatureValue" => {}
@@ -470,10 +477,21 @@ impl Evaluator<'_> {
         Ok(())
     }
 
-    fn project_transition(
+    pub(crate) fn project_transition(
         &self,
         transition: ObjId,
         signals: &mut BTreeMap<String, String>,
+    ) -> Result<Transition, EvalError> {
+        self.project_transition_with(transition, signals, None)
+    }
+
+    /// As [`Self::project_transition`]. With `parts`, a guard expression and an
+    /// effect action are returned to the caller instead of being refused.
+    pub(crate) fn project_transition_with(
+        &self,
+        transition: ObjId,
+        signals: &mut BTreeMap<String, String>,
+        mut parts: Option<&mut TransitionParts>,
     ) -> Result<Transition, EvalError> {
         let mut sources = Vec::new();
         let mut successions = Vec::new();
@@ -484,12 +502,20 @@ impl Evaluator<'_> {
                     sources.extend(self.nav.refs(rel, "Membership", "memberElement")?)
                 }
                 "TransitionFeatureMembership" => {
-                    if !self.chart_kind(rel, "trigger")? {
+                    if self.chart_kind(rel, "trigger")? {
+                        triggers.extend(self.nav.owned(rel)?);
+                    } else if let Some(parts) = parts.as_deref_mut() {
+                        let slot = if self.chart_kind(rel, "guard")? {
+                            &mut parts.guards
+                        } else {
+                            &mut parts.effects
+                        };
+                        slot.extend(self.nav.owned(rel)?);
+                    } else {
                         return Err(self
                             .nav
                             .error(rel, "transition guards and effects are unsupported"));
                     }
-                    triggers.extend(self.nav.owned(rel)?);
                 }
                 "OwningMembership" => {
                     for child in self.nav.owned(rel)? {
@@ -581,7 +607,7 @@ impl Evaluator<'_> {
         })
     }
 
-    fn chart_succession_target(&self, succession: ObjId) -> Result<ObjId, EvalError> {
+    pub(crate) fn chart_succession_target(&self, succession: ObjId) -> Result<ObjId, EvalError> {
         let mut ends = Vec::new();
         for rel in self.nav.relationships(succession)? {
             if self.class_name(rel)? != "EndFeatureMembership" {
@@ -666,7 +692,7 @@ impl Evaluator<'_> {
         Ok(types)
     }
 
-    fn check_single_chart(&self, id: ObjId, label: &str) -> Result<(), EvalError> {
+    pub(crate) fn check_single_chart(&self, id: ObjId, label: &str) -> Result<(), EvalError> {
         self.check_scalar_multiplicity(&[id])?;
         let object = self.nav.object(id)?;
         let mm = self.nav.model.metamodel();
@@ -685,7 +711,11 @@ impl Evaluator<'_> {
         Ok(())
     }
 
-    fn chart_kind(&self, relationship: ObjId, expected: &str) -> Result<bool, EvalError> {
+    pub(crate) fn chart_kind(
+        &self,
+        relationship: ObjId,
+        expected: &str,
+    ) -> Result<bool, EvalError> {
         let object = self.nav.object(relationship)?;
         let mm = self.nav.model.metamodel();
         let field = mm

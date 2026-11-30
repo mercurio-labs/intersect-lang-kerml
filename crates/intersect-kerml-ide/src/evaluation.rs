@@ -11,7 +11,10 @@ use serde_json::{Value, json};
 mod fixture;
 
 impl Host {
-    fn evaluation_model(&self, params: &Value) -> Result<&intersect_kerml_eval::Model, String> {
+    pub(super) fn evaluation_model(
+        &self,
+        params: &Value,
+    ) -> Result<&intersect_kerml_eval::Model, String> {
         self.check_revision(params)?;
         self.project_model()
             .ok_or_else(|| "No current project model; analyze the current buffers first".into())
