@@ -39,18 +39,21 @@ Build the CLI and a matching SysML pack as the
 
 ```sh
 intersect bind --pack /path/to/sysml.pack --binding BatteryPower.bind --until 70 \
-  --fmu-python .venv/bin/python --out trace.json PowerManager.sysml
+  --fmu-python .venv/bin/python --workspace-root . --out trace.json PowerManager.sysml
 ```
 
 Expected output:
 
 ```text
 BatteryPower: ran 70 s with 2 components, 3 signals, 73 entries
-     43.000 s  delivered BatteryLow to manager  rule BatteryPower.bind:6-7  cause BatteryDemo::PowerManager::conserve
+     43.000 s  delivered BatteryLow to manager  rule BatteryPower.bind:6-7  cause conserve
 ```
 
 The charge reaches 20% at 42.5 s, so the first one-second sample below it is
 at 43 s. From then on the load is 10 W instead of 40 W.
+
+`--workspace-root .` gives the trace the element keys the Workbench uses when
+this folder is opened, so the run can be shown on its diagrams.
 
 `trace.json` should equal `recorded-trace.json` apart from floating-point
 differences in `charge` between FMU builds.
