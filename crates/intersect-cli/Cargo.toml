@@ -17,7 +17,7 @@ path = "src/main.rs"
 intersect-model.workspace = true
 intersect-run-catalog.workspace = true
 # The coordinator, binding language and FMU bridge for the bind command.
-intersect-run = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "cde875f0b69ead552c76dd4ec5f7ef6351d80893" }
+intersect-run = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "dd182e26a48eb649e0db1bb2e15e602ab1ed209c" }
 intersect-text.workspace = true
 intersect-kerml = { path = "../intersect-kerml" }
 intersect-kerml-eval = { path = "../intersect-kerml-eval" }

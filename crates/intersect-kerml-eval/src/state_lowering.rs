@@ -112,6 +112,13 @@ impl LoweredStateMachine {
                 .iter()
                 .map(|item| (item.name.as_str(), item.identity.as_str())),
         );
+        // With these, a reader of the `state` signal knows which element is active.
+        let states = keyed(
+            &mut self
+                .states
+                .iter()
+                .map(|item| (item.name.as_str(), item.identity.as_str())),
+        );
         let valued = |item: &LoweredParameter| {
             json!({
                 "name": item.name, "type": item.value_type, "value": item.value,
@@ -130,7 +137,7 @@ impl LoweredStateMachine {
                 })).collect::<Vec<_>>(),
                 "immediate": true,
             },
-            "elements": {"transitions": transitions, "events": events},
+            "elements": {"transitions": transitions, "events": events, "states": states},
             "parameters": self.parameters.iter().map(valued).collect::<Vec<_>>(),
             "variables": self.variables.iter().map(valued).collect::<Vec<_>>(),
             "hooks": {
