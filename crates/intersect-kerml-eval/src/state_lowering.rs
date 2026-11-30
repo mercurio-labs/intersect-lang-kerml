@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The Run engine a lowered state definition is instantiated with.
 pub const ENGINE_ID: &str = "intersect.state-machine@1";
+/// The engine that only holds the values a definition states.
+pub const VALUES_ENGINE_ID: &str = intersect_run::constants::ENGINE_ID;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LoweredElement {
@@ -148,7 +150,81 @@ impl LoweredStateMachine {
     }
 }
 
+/// The valued attributes of a definition that has no behaviour of its own,
+/// such as the limits a requirement states.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LoweredValues {
+    pub definition: LoweredElement,
+    pub parameters: Vec<LoweredParameter>,
+}
+
+impl LoweredValues {
+    /// The engine input for a component that only holds these values.
+    pub fn constants_input(
+        &self,
+        instance: &str,
+        nanos_per_tick: u64,
+        key: impl Fn(&str) -> Option<String>,
+    ) -> Json {
+        json!({
+            "id": instance,
+            "element": key(&self.definition.identity),
+            "nanosPerTick": nanos_per_tick,
+            "parameters": self.parameters.iter().map(|item| json!({
+                "name": item.name, "type": item.value_type, "value": item.value,
+                "element": key(&item.identity),
+            })).collect::<Vec<_>>(),
+        })
+    }
+}
+
 impl Evaluator<'_> {
+    /// Whether a linked element is a state definition, which runs as a chart.
+    pub fn is_state_definition(&self, element: ObjId) -> Result<bool, EvalError> {
+        Ok(self.class_name(element)? == "StateDefinition")
+    }
+
+    /// The linked model identity of an element.
+    pub fn identity(&self, element: ObjId) -> Result<String, EvalError> {
+        Ok(self.nav.object(element)?.identity().into())
+    }
+
+    /// The attributes a definition gives a value, evaluated. Members that are
+    /// not valued attributes are left alone: nothing here runs them.
+    pub fn lower_fixed_values(&self, definition: ObjId) -> Result<LoweredValues, EvalError> {
+        let mut parameters = Vec::new();
+        for rel in self.nav.relationships(definition)? {
+            for member in self.nav.owned(rel)? {
+                if self.class_name(rel)? != "FeatureMembership"
+                    || self.class_name(member)? != "AttributeUsage"
+                    || self.nav.feature_value(member)?.is_none()
+                {
+                    continue;
+                }
+                let Some(name) = self.nav.string(member, "Element", "declaredName")? else {
+                    continue;
+                };
+                parameters.push(self.lower_parameter(member, definition, name.to_owned())?);
+            }
+        }
+        if parameters.is_empty() {
+            return Err(self
+                .nav
+                .error(definition, "the definition gives no attribute a value"));
+        }
+        let name = self.qualified_name(definition)?.ok_or_else(|| {
+            self.nav
+                .error(definition, "the definition must have a qualified name")
+        })?;
+        Ok(LoweredValues {
+            definition: LoweredElement {
+                name,
+                identity: self.nav.object(definition)?.identity().into(),
+            },
+            parameters,
+        })
+    }
+
     /// Lower one linked `StateDefinition`. Anything outside the supported
     /// subset is an error that names the offending element.
     pub fn lower_state_definition(

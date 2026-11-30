@@ -1,0 +1,21 @@
+binding ReserveMeasurement {
+    battery is fmu "catalog:ReserveBattery"
+    load is fmu "catalog:Load"
+    manager is sysml "BatteryDemo::PowerManager"
+    criterion is sysml "BatteryDemo::ChargeReserve"
+
+    when battery.charge crosses below manager.thresholdPercent %
+        send BatteryLow to manager
+
+    when battery.charge crosses below criterion.reservePercent %
+        record ReserveReached
+
+    set load.requestedPower from manager.state {
+        Normal gives manager.normalWatts W
+        LowPower gives manager.lowPowerWatts W
+    }
+    connect load.actualPower to battery.loadPower
+
+    record battery.charge, load.actualPower, manager.state every 1 s
+    record each transition
+}

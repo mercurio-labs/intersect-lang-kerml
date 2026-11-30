@@ -1,0 +1,12 @@
+{
+  "fmus": {
+    "ReserveBattery": {
+      "file": "ReserveBattery.fmu",
+      "crossings": [
+        {"signal": "charge", "below": "threshold", "indicator": "low"},
+        {"signal": "charge", "below": "reserveThreshold", "indicator": "atReserve"}
+      ]
+    },
+    "Load": {"file": "Load.fmu"}
+  }
+}
