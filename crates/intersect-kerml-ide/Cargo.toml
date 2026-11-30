@@ -21,7 +21,7 @@ base64 = "0.22"
 sha2 = "0.10"
 
 [dev-dependencies]
-intersect-run = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "c5e68fd06169f1087dbffc8a563bb62088557e55" }
+intersect-run = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "f8078674dd9f75e212ef1591e639a55b1b124b37" }
 
 [features]
 components = ["intersect-kerml/components", "intersect-model/components", "intersect-text/components"]

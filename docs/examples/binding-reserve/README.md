@@ -10,10 +10,10 @@ its 10% reserve.
 | File | What it is |
 | --- | --- |
 | [EventStation.mo](EventStation.mo) | The battery, which raises `low` and `atReserve` when its charge is at or below a parameter, and the load |
-| [PowerManager.sysml](PowerManager.sysml) | The state machine, its two thresholds and wattages, and the `ChargeReserve` requirement |
+| [PowerManager.sysml](PowerManager.sysml) | The station (battery, load and power manager), the manager's two thresholds and wattages, and the `ChargeReserve` requirement |
 | [ReserveMeasurement.bind](ReserveMeasurement.bind) | Switches at `thresholdPercent`, 20% |
 | [EarlyReserveMeasurement.bind](EarlyReserveMeasurement.bind) | Switches at `earlyThresholdPercent`, 25% |
-| [catalog.json](catalog.json) | Where the FMUs are, and which output reports which crossing |
+| [catalog.json](catalog.json) | Where the FMUs are, which part of the station each stands for, and which output reports which crossing |
 | [recorded-20-percent.trace.json](recorded-20-percent.trace.json), [recorded-25-percent.trace.json](recorded-25-percent.trace.json) | The version 2 traces of the two 340 s runs |
 
 ## What the binding says
@@ -38,6 +38,12 @@ behaviour, so it takes part as the values its attributes state.
 An FMU does not say what its outputs mean. `catalog.json` states that `low`
 reports `charge` at or below `threshold`, and `atReserve` at or below
 `reserveThreshold`.
+
+Nor does it know the model it stands for. `catalog.json` names the part each
+FMU realises, such as `BatteryDemo::station::battery`, and the trace carries
+that part's element key. A diagram of the station can then show the battery's
+charge on the battery. The recorded `ReserveReached` moment names the
+requirement attribute that set its level.
 
 ## Build the FMUs
 
