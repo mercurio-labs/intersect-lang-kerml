@@ -1,0 +1,1916 @@
+[
+  {
+    "file": "201.kerml",
+    "source": "package Scalars {\n  feature integer = 2147483647;\n  feature zero = 0;\n  feature yes = true;\n  feature no = false;\n  feature rational = 3.125;\n  feature exp = 2.5e-3;\n  feature leading = .125;\n  feature text = \"line\\n🚀\\t\";\n  feature unbounded[*];\n}",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "integer",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "integer",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 2147483647
+        },
+        "construction": {
+          "value": 2147483647
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "zero",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "zero",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 0
+        },
+        "construction": {
+          "value": 0
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "yes",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "yes",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralBoolean",
+        "parserConstruction": {
+          "value": true
+        },
+        "construction": {
+          "value": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "no",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "no",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralBoolean",
+        "parserConstruction": {
+          "value": false
+        },
+        "construction": {
+          "value": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "rational",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "rational",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 3.125
+        },
+        "construction": {
+          "value": 3.125
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "exp",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "exp",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 0.0025
+        },
+        "construction": {
+          "value": 0.0025
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/6/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "leading",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "leading",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/6/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 0.125
+        },
+        "construction": {
+          "value": 0.125
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/7/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "text",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "text",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/7/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralString",
+        "parserConstruction": {
+          "value": "\"line\\n🚀\\t\""
+        },
+        "construction": {
+          "value": "line\n🚀\t"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/8/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "unbounded",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "unbounded",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/8/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInfinity",
+        "parserConstruction": {},
+        "construction": {}
+      }
+    ]
+  },
+  {
+    "file": "202.sysml",
+    "source": "package Scalars {\n  attribute integer = 2147483647;\n  attribute zero = 0;\n  attribute yes = true;\n  attribute no = false;\n  attribute rational = 3.125;\n  attribute exp = 2.5e-3;\n  attribute leading = .125;\n  attribute text = \"line\\n🚀\\t\";\n  item itemWithBounds[0..*];\n}",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 2147483647
+        },
+        "construction": {
+          "value": 2147483647
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 0
+        },
+        "construction": {
+          "value": 0
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralBoolean",
+        "parserConstruction": {
+          "value": true
+        },
+        "construction": {
+          "value": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralBoolean",
+        "parserConstruction": {
+          "value": false
+        },
+        "construction": {
+          "value": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 3.125
+        },
+        "construction": {
+          "value": 3.125
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 0.0025
+        },
+        "construction": {
+          "value": 0.0025
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/6/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 0.125
+        },
+        "construction": {
+          "value": 0.125
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/7/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralString",
+        "parserConstruction": {
+          "value": "\"line\\n🚀\\t\""
+        },
+        "construction": {
+          "value": "line\n🚀\t"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/8/ownedRelatedElement/0",
+        "kind": "ItemUsage",
+        "parserConstruction": {
+          "declaredName": "itemWithBounds",
+          "direction": null
+        },
+        "construction": {
+          "declaredName": "itemWithBounds",
+          "direction": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/8/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 0
+        },
+        "construction": {
+          "value": 0
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/8/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "LiteralInfinity",
+        "parserConstruction": {},
+        "construction": {}
+      }
+    ]
+  },
+  {
+    "file": "203.kerml",
+    "source": "package P {\n  comment <short> 'textual comment' locale \"en\\tUS\" /* first\n   * last */\n  doc Example locale \"en\" /** docs */\n  rep Script language \"Pilot\\nscript\" /* first // second */\n  public class A;\n  protected class B;\n  private class C;\n  abstract class D;\n  feature <'x::y'> 'q\\'z';\n}",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "'textual comment'",
+          "body": "/* first\n   * last */",
+          "locale": "\"en\\tUS\""
+        },
+        "construction": {
+          "declaredName": "textual comment",
+          "body": "first\nlast ",
+          "locale": "en\tUS"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Documentation",
+        "parserConstruction": {
+          "declaredName": "Example",
+          "body": "/** docs */",
+          "locale": "\"en\""
+        },
+        "construction": {
+          "declaredName": "Example",
+          "body": "* docs ",
+          "locale": "en"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "TextualRepresentation",
+        "parserConstruction": {
+          "declaredName": "Script",
+          "body": "/* first // second */",
+          "language": "\"Pilot\\nscript\""
+        },
+        "construction": {
+          "declaredName": "Script",
+          "body": "first // second ",
+          "language": "Pilot\nscript"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "Class",
+        "parserConstruction": {
+          "declaredName": "A",
+          "isAbstract": false
+        },
+        "construction": {
+          "declaredName": "A",
+          "isAbstract": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0",
+        "kind": "Class",
+        "parserConstruction": {
+          "declaredName": "B",
+          "isAbstract": false
+        },
+        "construction": {
+          "declaredName": "B",
+          "isAbstract": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0",
+        "kind": "Class",
+        "parserConstruction": {
+          "declaredName": "C",
+          "isAbstract": false
+        },
+        "construction": {
+          "declaredName": "C",
+          "isAbstract": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/6/ownedRelatedElement/0",
+        "kind": "Class",
+        "parserConstruction": {
+          "declaredName": "D",
+          "isAbstract": true
+        },
+        "construction": {
+          "declaredName": "D",
+          "isAbstract": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/7/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "'q\\'z'",
+          "declaredShortName": "'x::y'"
+        },
+        "construction": {
+          "declaredName": "q'z",
+          "declaredShortName": "x::y"
+        }
+      }
+    ]
+  },
+  {
+    "file": "204.sysml",
+    "source": "package P {\n  comment <short> 'textual comment' locale \"en\\tUS\" /* first\n   * last */\n  doc Example locale \"en\" /** docs */\n  rep Script language \"Pilot\\nscript\" /* first // second */\n  abstract part def D;\n  part scenario { in item x; out item y; inout item z; }\n}",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "'textual comment'",
+          "body": "/* first\n   * last */",
+          "locale": "\"en\\tUS\""
+        },
+        "construction": {
+          "declaredName": "textual comment",
+          "body": "first\nlast ",
+          "locale": "en\tUS"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Documentation",
+        "parserConstruction": {
+          "declaredName": "Example",
+          "body": "/** docs */",
+          "locale": "\"en\""
+        },
+        "construction": {
+          "declaredName": "Example",
+          "body": "* docs ",
+          "locale": "en"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "TextualRepresentation",
+        "parserConstruction": {
+          "declaredName": "Script",
+          "body": "/* first // second */",
+          "language": "\"Pilot\\nscript\""
+        },
+        "construction": {
+          "declaredName": "Script",
+          "body": "first // second ",
+          "language": "Pilot\nscript"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "PartDefinition",
+        "parserConstruction": {
+          "declaredName": "D",
+          "isAbstract": true
+        },
+        "construction": {
+          "declaredName": "D",
+          "isAbstract": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "ItemUsage",
+        "parserConstruction": {
+          "declaredName": "x",
+          "direction": "in"
+        },
+        "construction": {
+          "declaredName": "x",
+          "direction": "in"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "ItemUsage",
+        "parserConstruction": {
+          "declaredName": "y",
+          "direction": "out"
+        },
+        "construction": {
+          "declaredName": "y",
+          "direction": "out"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "ItemUsage",
+        "parserConstruction": {
+          "declaredName": "z",
+          "direction": "inout"
+        },
+        "construction": {
+          "declaredName": "z",
+          "direction": "inout"
+        }
+      }
+    ]
+  },
+  {
+    "file": "205.kerml",
+    "source": "package P { feature x = 2 + 3 * 4; feature y = -1; feature z = 1.5E+6; }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "x",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "x",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "OperatorExpression",
+        "parserConstruction": {
+          "operator": "+"
+        },
+        "construction": {
+          "operator": "+"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 2
+        },
+        "construction": {
+          "value": 2
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "OperatorExpression",
+        "parserConstruction": {
+          "operator": "*"
+        },
+        "construction": {
+          "operator": "*"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 3
+        },
+        "construction": {
+          "value": 3
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 4
+        },
+        "construction": {
+          "value": 4
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "y",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "y",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "OperatorExpression",
+        "parserConstruction": {
+          "operator": "-"
+        },
+        "construction": {
+          "operator": "-"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 1
+        },
+        "construction": {
+          "value": 1
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "z",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "z",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 1500000.0
+        },
+        "construction": {
+          "value": 1500000.0
+        }
+      }
+    ]
+  },
+  {
+    "file": "206.sysml",
+    "source": "package P { attribute x = 2 + 3 * 4; attribute y = -1; attribute z = 1.5E+6; }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "OperatorExpression",
+        "parserConstruction": {
+          "operator": "+"
+        },
+        "construction": {
+          "operator": "+"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 2
+        },
+        "construction": {
+          "value": 2
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "OperatorExpression",
+        "parserConstruction": {
+          "operator": "*"
+        },
+        "construction": {
+          "operator": "*"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 3
+        },
+        "construction": {
+          "value": 3
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 4
+        },
+        "construction": {
+          "value": 4
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "OperatorExpression",
+        "parserConstruction": {
+          "operator": "-"
+        },
+        "construction": {
+          "operator": "-"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": null,
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": null,
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralInteger",
+        "parserConstruction": {
+          "value": 1
+        },
+        "construction": {
+          "value": 1
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 1500000.0
+        },
+        "construction": {
+          "value": 1500000.0
+        }
+      }
+    ]
+  },
+  {
+    "file": "207.kerml",
+    "source": "package P { feature x = 2147483648; feature y = 1e999; }",
+    "accepted": false,
+    "objects": []
+  },
+  {
+    "file": "208.sysml",
+    "source": "package P { attribute x = 2147483648; attribute y = 1e999; }",
+    "accepted": false,
+    "objects": []
+  },
+  {
+    "file": "209.kerml",
+    "source": "package P { feature x = 1e999; feature y = .0; }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "x",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "x",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": "Infinity"
+        },
+        "construction": {
+          "value": "Infinity"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "y",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "y",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 0.0
+        },
+        "construction": {
+          "value": 0.0
+        }
+      }
+    ]
+  },
+  {
+    "file": "210.sysml",
+    "source": "package P { attribute x = 1e999; attribute y = .0; }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": "Infinity"
+        },
+        "construction": {
+          "value": "Infinity"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 0.0
+        },
+        "construction": {
+          "value": 0.0
+        }
+      }
+    ]
+  },
+  {
+    "file": "211.kerml",
+    "source": "package P { feature x = 1e-999; feature y = 1.234567890123456789; }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "x",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "x",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 0.0
+        },
+        "construction": {
+          "value": 0.0
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "y",
+          "declaredShortName": null
+        },
+        "construction": {
+          "declaredName": "y",
+          "declaredShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 1.2345678901234567
+        },
+        "construction": {
+          "value": 1.2345678901234567
+        }
+      }
+    ]
+  },
+  {
+    "file": "212.sysml",
+    "source": "package P { attribute x = 1e-999; attribute y = 1.234567890123456789; }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 0.0
+        },
+        "construction": {
+          "value": 0.0
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "LiteralRational",
+        "parserConstruction": {
+          "value": 1.2345678901234567
+        },
+        "construction": {
+          "value": 1.2345678901234567
+        }
+      }
+    ]
+  },
+  {
+    "file": "213.kerml",
+    "source": "package Comments {\n  comment single /** note */\n  comment multi /** title\n   * second */\n  comment lead /*\n\n   * start\n   * next\n\n*/\n  comment crlf /*\r\n   * keep\r\n   * LF\r\n*/\n  comment cr /* A\rB */\n  comment nonbreaking /* keep */\n  comment tab /*\n *\tkeep tab\n*/\n}",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "single",
+          "body": "/** note */",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "single",
+          "body": "* note ",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "multi",
+          "body": "/** title\n   * second */",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "multi",
+          "body": "title\nsecond ",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "lead",
+          "body": "/*\n\n   * start\n   * next\n\n*/",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "lead",
+          "body": "start\nnext",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "crlf",
+          "body": "/*\r\n   * keep\r\n   * LF\r\n*/",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "crlf",
+          "body": "keep\nLF",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "cr",
+          "body": "/* A\rB */",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "cr",
+          "body": "A\rB ",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "nonbreaking",
+          "body": "/* keep */",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "nonbreaking",
+          "body": " keep ",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/6/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "tab",
+          "body": "/*\n *\tkeep tab\n*/",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "tab",
+          "body": "*\tkeep tab",
+          "locale": null
+        }
+      }
+    ]
+  },
+  {
+    "file": "214.sysml",
+    "source": "package Comments {\n  comment single /** note */\n  comment multi /** title\n   * second */\n  comment lead /*\n\n   * start\n   * next\n\n*/\n  comment crlf /*\r\n   * keep\r\n   * LF\r\n*/\n  comment cr /* A\rB */\n  comment nonbreaking /* keep */\n  comment tab /*\n *\tkeep tab\n*/\n}",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "single",
+          "body": "/** note */",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "single",
+          "body": "* note ",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "multi",
+          "body": "/** title\n   * second */",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "multi",
+          "body": "title\nsecond ",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "lead",
+          "body": "/*\n\n   * start\n   * next\n\n*/",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "lead",
+          "body": "start\nnext",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "crlf",
+          "body": "/*\r\n   * keep\r\n   * LF\r\n*/",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "crlf",
+          "body": "keep\nLF",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "cr",
+          "body": "/* A\rB */",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "cr",
+          "body": "A\rB ",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "nonbreaking",
+          "body": "/* keep */",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "nonbreaking",
+          "body": " keep ",
+          "locale": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/6/ownedRelatedElement/0",
+        "kind": "Comment",
+        "parserConstruction": {
+          "declaredName": "tab",
+          "body": "/*\n *\tkeep tab\n*/",
+          "locale": null
+        },
+        "construction": {
+          "declaredName": "tab",
+          "body": "*\tkeep tab",
+          "locale": null
+        }
+      }
+    ]
+  },
+  {
+    "file": "215.sysml",
+    "source": "package Portions {\n    part def Vehicle {\n        part unspecified;\n        timeslice part slice;\n        snapshot part snap;\n        in item directed;\n        item undirected;\n    }\n}\n",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "PartUsage",
+        "parserConstruction": {
+          "declaredName": "unspecified",
+          "direction": null,
+          "portionKind": null,
+          "isPortion": false,
+          "isComposite": false
+        },
+        "construction": {
+          "declaredName": "unspecified",
+          "direction": null,
+          "portionKind": null,
+          "isPortion": false,
+          "isComposite": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "PartUsage",
+        "parserConstruction": {
+          "declaredName": "slice",
+          "direction": null,
+          "portionKind": "timeslice",
+          "isPortion": false,
+          "isComposite": false
+        },
+        "construction": {
+          "declaredName": "slice",
+          "direction": null,
+          "portionKind": "timeslice",
+          "isPortion": true,
+          "isComposite": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "PartUsage",
+        "parserConstruction": {
+          "declaredName": "snap",
+          "direction": null,
+          "portionKind": "snapshot",
+          "isPortion": false,
+          "isComposite": false
+        },
+        "construction": {
+          "declaredName": "snap",
+          "direction": null,
+          "portionKind": "snapshot",
+          "isPortion": true,
+          "isComposite": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "ItemUsage",
+        "parserConstruction": {
+          "declaredName": "directed",
+          "direction": "in",
+          "portionKind": null,
+          "isPortion": false,
+          "isComposite": false
+        },
+        "construction": {
+          "declaredName": "directed",
+          "direction": "in",
+          "portionKind": null,
+          "isPortion": false,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0",
+        "kind": "ItemUsage",
+        "parserConstruction": {
+          "declaredName": "undirected",
+          "direction": null,
+          "portionKind": null,
+          "isPortion": false,
+          "isComposite": false
+        },
+        "construction": {
+          "declaredName": "undirected",
+          "direction": null,
+          "portionKind": null,
+          "isPortion": false,
+          "isComposite": true
+        }
+      }
+    ]
+  },
+  {
+    "file": "216.kerml",
+    "source": "package Constants {\n    class Clock {\n        const feature fixed;\n        var feature mutable;\n        feature plain;\n        in feature directed;\n        out feature outward;\n    }\n}\n",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "fixed",
+          "direction": null,
+          "isConstant": true,
+          "isVariable": false
+        },
+        "construction": {
+          "declaredName": "fixed",
+          "direction": null,
+          "isConstant": true,
+          "isVariable": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "mutable",
+          "direction": null,
+          "isConstant": false,
+          "isVariable": true
+        },
+        "construction": {
+          "declaredName": "mutable",
+          "direction": null,
+          "isConstant": false,
+          "isVariable": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "plain",
+          "direction": null,
+          "isConstant": false,
+          "isVariable": false
+        },
+        "construction": {
+          "declaredName": "plain",
+          "direction": null,
+          "isConstant": false,
+          "isVariable": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "directed",
+          "direction": "in",
+          "isConstant": false,
+          "isVariable": false
+        },
+        "construction": {
+          "declaredName": "directed",
+          "direction": "in",
+          "isConstant": false,
+          "isVariable": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "declaredName": "outward",
+          "direction": "out",
+          "isConstant": false,
+          "isVariable": false
+        },
+        "construction": {
+          "declaredName": "outward",
+          "direction": "out",
+          "isConstant": false,
+          "isVariable": false
+        }
+      }
+    ]
+  },
+  {
+    "file": "221.kerml",
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature :>> a; feature y subsets f; } }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": "a",
+          "memberShortName": "f"
+        },
+        "construction": {
+          "memberName": "a",
+          "memberShortName": "f"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": null,
+          "memberShortName": null
+        },
+        "construction": {
+          "memberName": "a",
+          "memberShortName": "f"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": "y",
+          "memberShortName": null
+        },
+        "construction": {
+          "memberName": "y",
+          "memberShortName": null
+        }
+      }
+    ]
+  },
+  {
+    "file": "222.kerml",
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature renamed :>> a; feature y subsets f; } }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": "a",
+          "memberShortName": "f"
+        },
+        "construction": {
+          "memberName": "a",
+          "memberShortName": "f"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": "renamed",
+          "memberShortName": null
+        },
+        "construction": {
+          "memberName": "renamed",
+          "memberShortName": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": "y",
+          "memberShortName": null
+        },
+        "construction": {
+          "memberName": "y",
+          "memberShortName": null
+        }
+      }
+    ]
+  },
+  {
+    "file": "223.sysml",
+    "source": "package P { part def Base { part <f> a; } part def Derived :> Base { part :>> a; part y subsets f; } }",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": "a",
+          "memberShortName": "f"
+        },
+        "construction": {
+          "memberName": "a",
+          "memberShortName": "f"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": null,
+          "memberShortName": null
+        },
+        "construction": {
+          "memberName": "a",
+          "memberShortName": "f"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2",
+        "kind": "FeatureMembership",
+        "parserConstruction": {
+          "memberName": "y",
+          "memberShortName": null
+        },
+        "construction": {
+          "memberName": "y",
+          "memberShortName": null
+        }
+      }
+    ]
+  },
+  {
+    "file": "238.sysml",
+    "source": "package Requirements {\n    requirement def <'REQ-01'> Definition;\n    requirement <'REQ-02'> Usage;\n    requirement def Unnumbered;\n    requirement UnnumberedUsage;\n}\n",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "RequirementDefinition",
+        "parserConstruction": {
+          "declaredName": "Definition",
+          "declaredShortName": "'REQ-01'",
+          "reqId": "'REQ-01'"
+        },
+        "construction": {
+          "declaredName": "Definition",
+          "declaredShortName": "REQ-01",
+          "reqId": "REQ-01"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "RequirementUsage",
+        "parserConstruction": {
+          "declaredName": "Usage",
+          "declaredShortName": "'REQ-02'",
+          "reqId": "'REQ-02'"
+        },
+        "construction": {
+          "declaredName": "Usage",
+          "declaredShortName": "REQ-02",
+          "reqId": "REQ-02"
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "RequirementDefinition",
+        "parserConstruction": {
+          "declaredName": "Unnumbered",
+          "declaredShortName": null,
+          "reqId": null
+        },
+        "construction": {
+          "declaredName": "Unnumbered",
+          "declaredShortName": null,
+          "reqId": null
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "RequirementUsage",
+        "parserConstruction": {
+          "declaredName": "UnnumberedUsage",
+          "declaredShortName": null,
+          "reqId": null
+        },
+        "construction": {
+          "declaredName": "UnnumberedUsage",
+          "declaredShortName": null,
+          "reqId": null
+        }
+      }
+    ]
+  },
+  {
+    "file": "239.kerml",
+    "source": "package Sample {\n    class <'A-1'> 'Long Name';\n    alias <alt> Alternate for 'Long Name';\n}\n",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "kind": "OwningMembership",
+        "parserConstruction": {
+          "memberName": "'Long Name'",
+          "memberShortName": "'A-1'"
+        },
+        "construction": {
+          "memberName": "Long Name",
+          "memberShortName": "A-1"
+        },
+        "assignmentStates": {
+          "parserConstruction": {
+            "memberName": false,
+            "memberShortName": false
+          },
+          "construction": {
+            "memberName": false,
+            "memberShortName": false
+          }
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1",
+        "kind": "Membership",
+        "parserConstruction": {
+          "memberName": "Alternate",
+          "memberShortName": "alt"
+        },
+        "construction": {
+          "memberName": "Alternate",
+          "memberShortName": "alt"
+        },
+        "assignmentStates": {
+          "parserConstruction": {
+            "memberName": true,
+            "memberShortName": true
+          },
+          "construction": {
+            "memberName": true,
+            "memberShortName": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "file": "240.sysml",
+    "source": "package Sample {\n    part def <'P-1'> 'Long Name';\n    alias <alt> Alternate for 'Long Name';\n}\n",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "kind": "OwningMembership",
+        "parserConstruction": {
+          "memberName": "'Long Name'",
+          "memberShortName": "'P-1'"
+        },
+        "construction": {
+          "memberName": "Long Name",
+          "memberShortName": "P-1"
+        },
+        "assignmentStates": {
+          "parserConstruction": {
+            "memberName": false,
+            "memberShortName": false
+          },
+          "construction": {
+            "memberName": false,
+            "memberShortName": false
+          }
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1",
+        "kind": "Membership",
+        "parserConstruction": {
+          "memberName": "Alternate",
+          "memberShortName": "alt"
+        },
+        "construction": {
+          "memberName": "Alternate",
+          "memberShortName": "alt"
+        },
+        "assignmentStates": {
+          "parserConstruction": {
+            "memberName": true,
+            "memberShortName": true
+          },
+          "construction": {
+            "memberName": true,
+            "memberShortName": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "file": "241.sysml",
+    "source": "package P {\n    part def A;\n    port def Signal;\n    attribute def Value;\n    part def Container {\n        part a : A;\n        ref part refA : A;\n        in part input : A;\n        port localPort : Signal;\n        attribute attr : Value;\n        connection cable connect a to refA;\n    }\n    connection def Link { end source : A; end target : A; }\n    port def NestedPort { port nested : Signal; in port directedPort : Signal; }\n}\n",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "PartUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "PartUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "kind": "PartUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0",
+        "kind": "PortUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0",
+        "kind": "AttributeUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0",
+        "kind": "ConnectionUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "ReferenceUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": true,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "ReferenceUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": true,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "ReferenceUsage",
+        "parserConstruction": {
+          "isEnd": true,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": true,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "ReferenceUsage",
+        "parserConstruction": {
+          "isEnd": true,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": true,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "PortUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": true
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/5/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "PortUsage",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": false
+        }
+      }
+    ]
+  },
+  {
+    "file": "243.kerml",
+    "source": "package P {\n    class A;\n    assoc Pair { end feature left : A; end feature right : A; }\n    class C { feature plain : A; composite feature owned : A; }\n}\n",
+    "accepted": true,
+    "objects": [
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "isEnd": true,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": true,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "isEnd": true,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": true,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": false
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": false
+        }
+      },
+      {
+        "path": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "kind": "Feature",
+        "parserConstruction": {
+          "isEnd": false,
+          "isComposite": true
+        },
+        "construction": {
+          "isEnd": false,
+          "isComposite": true
+        }
+      }
+    ]
+  }
+]

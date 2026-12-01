@@ -1,5 +1,5 @@
 //! `intersect_kerml::frozen_load`: the frozen-engine KerML load as a library
-//! function. Both tests prepare the KerML owner and need the Rcore bindings,
+//! function. These tests prepare the KerML owner and need the Rcore bindings,
 //! so they are milestone-only.
 use intersect_kerml::{
     frozen_load::{self, KerMLBindings, LoadOptions, LoadPhase},
@@ -169,6 +169,78 @@ fn unresolved_names_and_parse_errors_are_located_diagnostics() -> Result<(), Str
             .ok_or("no link diagnostic for Missing")?;
         assert_eq!(link.resource.as_deref(), Some("memory://p.kerml"));
         assert!(link.start.is_some_and(|start| start < text.len()));
+        Ok(())
+    })
+}
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn plain_specializations_supply_inherited_members_during_linking() -> Result<(), String> {
+    let bindings = bindings()?;
+    let source = Source {
+        uri: "memory://inherited.kerml".into(),
+        text: "package P { classifier Base; type T :> Base { class Local; } type U :> T { feature x : Local; } }".into(),
+    };
+    with_definition(|definition, contracts| {
+        let load = frozen_load::load_kerml(
+            definition,
+            contracts,
+            &bindings,
+            &[source],
+            &LoadOptions::default(),
+        )?;
+        assert_eq!(load.references, 3, "{:?}", load.diagnostics);
+        assert_eq!(load.resolved, load.references, "{:?}", load.diagnostics);
+        Ok(())
+    })
+}
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn quoted_and_duplicate_references_link_in_pilot_scope_order() -> Result<(), String> {
+    let controls: Vec<serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../tools/pilot-oracle/reference-controls.json"
+    ))
+    .map_err(|error| error.to_string())?;
+    let cases = [
+        "06.kerml", "27.kerml", "33.kerml", "35.kerml", "37.kerml", "39.kerml", "48.kerml",
+        "49.kerml", "50.kerml",
+    ];
+    let bindings = bindings()?;
+    with_definition(|definition, contracts| {
+        for name in cases {
+            let case = controls
+                .iter()
+                .find(|row| row["file"] == name)
+                .ok_or_else(|| format!("Missing Pilot control {name}"))?;
+            let text = case["source"].as_str().ok_or("Missing source")?;
+            let expected = case["references"]
+                .as_array()
+                .ok_or("Missing Pilot reference observations")?;
+            assert!(!expected.is_empty());
+            assert!(expected.iter().all(|row| row["targetPath"].is_string()));
+            let load = frozen_load::load_kerml(
+                definition,
+                contracts,
+                &bindings,
+                &[Source {
+                    uri: format!("memory:///{name}"),
+                    text: text.into(),
+                }],
+                &LoadOptions::default(),
+            )?;
+            assert_eq!(
+                load.references,
+                expected.len(),
+                "{name}: {:?}",
+                load.diagnostics
+            );
+            assert_eq!(
+                load.resolved, load.references,
+                "{name}: {:?}",
+                load.diagnostics
+            );
+        }
         Ok(())
     })
 }

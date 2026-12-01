@@ -20,6 +20,11 @@ bind default k.Type.isAbstract = variation_abstract;
 bind default k.Definition.isVariation = enumeration_variation;
 bind default k.Element.declaredName = payload_name;
 bind default k.Feature.isPortion = portion_usage;
+bind default k.OccurrenceUsage.portionKind = no_portion_kind;
+
+// The Pilot's constructor leaves an omitted kind null. An explicitly
+// assigned timeslice is still a value even though it is the first literal.
+fn no_portion_kind(u:k.OccurrenceUsage)->Sequence<k.PortionKind> = [];
 
 // A usage declared with a portion kind (`timeslice part B1;`, `snapshot ...`)
 // is a portion, as the Pilot sets isPortion with portionKind (the metamodel
@@ -142,24 +147,34 @@ fn end_usage(u:k.Usage)->Bool =
 // link, and not a composite action.
 fn constant_end(f:k.Feature)->Sequence<Bool> =
   match f {
-    u: k.Usage => Sequence([end_usage(u) && may_time_vary(u)]),
+    u: k.Usage => Sequence([end_usage(u) && usage_may_vary(u)]),
     _ => Sequence([false])
   };
 
-fn may_time_vary(u:k.Usage)->Bool =
+// A usage varies in time in an occurrence, except for portions, self
+// and happens links, and composite actions. The derived variable property
+// and the constant default share the authored and implicit specialization walk.
+pub fn usage_variability(u:k.Usage)->Bool =
+  match u {
+    _: k.SuccessionAsUsage => false,
+    _: k.BindingConnectorAsUsage => false,
+    _ => usage_may_vary(u)
+  };
+
+fn usage_may_vary(u:k.Usage)->Bool =
   match owning_type(u) {
-    Some(t) => if u.isPortion || !specializes(t, "Occurrences::Occurrence") { false } else {
-      let own = supertypes_of(u);
-      !(reaches(own, u, "Links::SelfLink")
-        || reaches(own, u, "Occurrences::HappensLink")
-        || (u.isComposite && reaches(own, u, "Actions::Action")))
+    Some(t) => if is_usage_portion(u) || !usage_specializes(t, "Occurrences::Occurrence") { false } else {
+      let own = usage_supertypes(u);
+      !(usage_reaches(own, u, "Links::SelfLink")
+        || usage_reaches(own, u, "Occurrences::HappensLink")
+        || (u.isComposite && usage_reaches(own, u, "Actions::Action")))
     },
     None => false
   };
 
-fn specializes(t:k.Type, name:String)->Bool = reaches(supertypes_of(t), t, name);
+fn usage_specializes(t:k.Type, name:String)->Bool = usage_reaches(usage_supertypes(t), t, name);
 
-fn reaches(types:Sequence<k.Type>, r:k.Type, name:String)->Bool =
+fn usage_reaches(types:Sequence<k.Type>, r:k.Type, name:String)->Bool =
   resolution.library(r, name).selectByKind::<k.Type>()
     .exists(|target| types.exists(|g| g == target));
 
@@ -169,30 +184,41 @@ fn reaches(types:Sequence<k.Type>, r:k.Type, name:String)->Bool =
 // `connection : MatesWith` is still one of `Connections::connections`), a
 // binary association's binary default, and a feature chain's last chaining
 // feature.
-fn supertypes_of(t:k.Type)->Sequence<k.Type> = closure(Sequence([t]), no_types(t), 0);
+fn usage_supertypes(t:k.Type)->Sequence<k.Type> = usage_supertype_closure(Sequence([t]), no_usage_types(t), 0);
 
-fn closure(frontier:Sequence<k.Type>, seen:Sequence<k.Type>, depth:Int64)->Sequence<k.Type> =
+fn usage_supertype_closure(frontier:Sequence<k.Type>, seen:Sequence<k.Type>, depth:Int64)->Sequence<k.Type> =
   if frontier.isEmpty() || depth > 64 { seen } else {
     let known = seen.concat(frontier);
-    let next = Sequence(frontier.flatMap(|g| generals_of(g)).distinct()
+    let next = Sequence(frontier.flatMap(|g| usage_generals(g)).distinct()
       .reject(|g| known.contains(g)));
-    closure(next, known, depth + 1)
+    usage_supertype_closure(next, known, depth + 1)
   };
 
-fn generals_of(t:k.Type)->Sequence<k.Type> =
+fn usage_generals(t:k.Type)->Sequence<k.Type> =
   resolution.naming_generals(t)
     .concat(resolution.library(t, implicit.library_default(t)).selectByKind::<k.Type>()
       .reject(|g| g == t))
     .concat(resolution.binary_library(t).selectByKind::<k.Type>())
-    .concat(last_chained(t));
+    .concat(usage_last_chained(t))
+    .concat(match t {
+      f: k.Feature => resolution.assignment_redefinitions(f).selectByKind::<k.Type>(),
+      _ => no_usage_types(t)
+    });
 
-fn last_chained(t:k.Type)->Sequence<k.Type> =
+fn usage_last_chained(t:k.Type)->Sequence<k.Type> =
   match contents::<k.FeatureChaining>(t).last() {
     Some(c) => Sequence([c.chainingFeature]).selectByKind::<k.Type>(),
     None => []
   };
 
-fn no_types(t:k.Type)->Sequence<k.Type> = [];
+fn no_usage_types(t:k.Type)->Sequence<k.Type> = [];
+
+// The parsed portion kind is available before completion writes isPortion.
+fn is_usage_portion(u:k.Usage)->Bool =
+  u.isPortion || match u {
+    o: k.OccurrenceUsage => match o.portionKind { Some(_) => true, None => false },
+    _ => false
+  };
 
 // DefinitionParserPostProcessor and UsageParserPostProcessor: a variation is
 // abstract. An enumeration definition is a variation

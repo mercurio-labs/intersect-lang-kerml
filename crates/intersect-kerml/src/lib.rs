@@ -18,7 +18,10 @@ use serde_json::{Value, json};
 
 #[cfg(feature = "components")]
 pub mod components;
+pub mod membership_names;
+mod scalar_getters;
 pub mod standard_library;
+pub mod usage_variability;
 
 pub const PILOT_SCHEMA_SHA256: &str =
     "22719934c65588180fc19658f8a7c891cb209458e4027bf90ddf005c80ddc17f";
@@ -283,6 +286,8 @@ pub mod sysml_bindings;
 /// SysML v2 with its standard library on the frozen engine: the host core of
 /// the `intersect` CLI.
 pub mod sysml_host;
+
+pub mod completed_reference_scope;
 
 pub use draft::language_pack;
 pub use draft::native_pilot;

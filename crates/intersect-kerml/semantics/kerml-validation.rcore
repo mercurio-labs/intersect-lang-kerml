@@ -1094,7 +1094,7 @@ fn concat_pieces(xs:Sequence<String>, i:Int64)->String =
 // declared name or short name has its declared name; an unnamed feature
 // takes its naming feature's effective name (FeatureUtil.computeEffectiveName,
 // a naming cycle giving none); any other element has its declared name.
-fn effective_name(e:k.Element)->Option<String> =
+pub fn effective_name(e:k.Element)->Option<String> =
   match e {
     c: k.ConjugatedPortDefinition => match ancestors::<k.PortDefinition>(c).first() {
       Some(p) => match p.declaredName { Some(n) => Some("~" + n), None => None },
@@ -1104,7 +1104,7 @@ fn effective_name(e:k.Element)->Option<String> =
     _ => e.declaredName
   };
 
-fn effective_short_name(e:k.Element)->Option<String> =
+pub fn effective_short_name(e:k.Element)->Option<String> =
   match e {
     _: k.ConjugatedPortDefinition => e.declaredShortName,
     f: k.Feature => feature_label(f, true, 0),
@@ -1213,13 +1213,18 @@ fn invocation_owned(f:k.Feature)->Bool =
 // position in each general; an end feature the end at its position in each
 // general (`redefinition_generals`, a feature chain read through its last
 // chaining feature); a transition's trigger and effect actions
-// `TransitionAction::accepter` and `effect`.
-fn computed_redefined(f:k.Feature)->Sequence<k.Feature> =
-  result_redefined(f)
-    .concat(positionally_redefined(f))
-    .concat(implied_ends(f))
-    .concat(transition_redefined(f))
-    .concat(objective_redefined(f));
+// `TransitionAction::accepter` and `effect`. Assignment target features use
+// the same computed redefinitions as name resolution and variability.
+fn computed_redefined(f:k.Feature)->Sequence<k.Feature> {
+  let assignment = resolution.assignment_redefinitions(f);
+  if assignment.notEmpty() { assignment } else {
+    result_redefined(f)
+      .concat(positionally_redefined(f))
+      .concat(implied_ends(f))
+      .concat(transition_redefined(f))
+      .concat(objective_redefined(f))
+  }
+}
 
 // SysML (RequirementUsageAdapter.getRelevantFeatures): a case's objective
 // redefines the objective of each case general (its own or inherited).
@@ -1251,13 +1256,38 @@ fn result_redefined(f:k.Feature)->Sequence<k.Feature> =
 
 // The generals whose features a computed redefinition redefines
 // (FeatureAdapter.addRedefinitions over getGeneralTypes): the type's
-// original type, owned specializations' generals, binary library default
-// and library default unless one of those specializes it.
+// original type, owned specializations' generals, binary library default,
+// invoked type, and library default unless one of those specializes it.
 fn redefinition_generals(t:k.Type)->Sequence<k.Type> {
   let explicit = conjugation_originals(t).concat(explicit_generals(t))
     .concat(resolution.binary_library(t).selectByKind::<k.Type>().reject(|g| g == t));
-  explicit.concat(library_general(t, explicit))
+  let invoked = invocation_generals(t);
+  let other = explicit.concat(invoked);
+  let defaults = library_general(t, other);
+  // A feature invocation retains the evaluation default before the
+  // invoked feature, whose behavior supplies its arguments.
+  if invoked.exists(|g| oclIsKindOf::<k.Feature>(basic_type(g))) {
+    explicit.concat(defaults).concat(invoked)
+  } else { other.concat(defaults) }
 }
+
+// An invocation's parameters redefine the parameters of its invoked type.
+// An operator invocation obtains that type from the Kernel Function Library.
+fn invocation_generals(t:k.Type)->Sequence<k.Type> =
+  match t {
+    op: k.OperatorExpression => {
+      let name = "::'" + op.operator + "'";
+      match lib(op, "BaseFunctions" + name)
+        .concat(lib(op, "DataFunctions" + name))
+        .concat(lib(op, "ControlFunctions" + name)).selectByKind::<k.Function>().first() {
+        Some(f) => Sequence([f]).selectByKind::<k.Type>(),
+        None => no_types_list()
+      }
+    },
+    _: k.TriggerInvocationExpression => no_types_list(),
+    e: k.InvocationExpression => instantiated_type(e),
+    _ => no_types_list()
+  };
 
 // A feature chain is read through its last chaining feature
 // (FeatureUtil.getBasicFeatureOf), as the Pilot types and features a chain.
@@ -1276,12 +1306,33 @@ fn result_parameter_of(t:k.Type, depth:Int64)->Sequence<k.Feature> =
   };
 
 fn positionally_redefined(f:k.Feature)->Sequence<k.Feature> =
-  if is_parameter(f) {
-    match ancestors::<k.Type>(f).first() {
-      Some(t) => if behavior_or_step(t) { parameter_at_position(t, f) } else { no_feature_list() },
+  match owning_type(f) {
+    Some(t) => if constructor_result(t) {
+      constructor_argument(t, f)
+    } else {
+      if is_parameter(f) && (behavior_or_step(t) || oclIsKindOf::<k.InvocationExpression>(t)) {
+        parameter_at_position(t, f)
+      } else { no_feature_list() }
+    },
+    None => no_feature_list()
+  };
+
+// Positional constructor arguments correspond to the public features of
+// the instantiated type in feature order, including inherited features.
+fn constructor_argument(result:k.Type, argument:k.Feature)->Sequence<k.Feature> =
+  match feature_position(owned_features(result), argument, 0) {
+    Some(i) => match ancestors::<k.ConstructorExpression>(result).first() {
+      Some(e) => instantiated_type(e).flatMap(|t| {
+        let members = Sequence(contents::<k.FeatureMembership>(t)).selectByKind::<k.Membership>()
+          .concat(inherited_memberships(t).selectByKind::<k.FeatureMembership>().selectByKind::<k.Membership>());
+        let candidates = Sequence(members.filter(|m| m.visibility == k.VisibilityKind.`public`)
+          .flatMap(|m| membership_features(m)).distinct());
+        match candidates.at(i) { Some(f) => Sequence([f]), None => no_feature_list() }
+      }),
       None => no_feature_list()
-    }
-  } else { no_feature_list() };
+    },
+    None => no_feature_list()
+  };
 
 fn behavior_or_step(t:k.Type)->Bool =
   oclIsKindOf::<k.Behavior>(t) || oclIsKindOf::<k.Step>(t);
@@ -1318,7 +1369,13 @@ fn parameter_at_position(t:k.Type, f:k.Feature)->Sequence<k.Feature> =
 fn parameter_at(g:k.Type, i:Int64)->Sequence<k.Feature> =
   if behavior_or_step(g) {
     match parameters_of(g, 0).at(i) { Some(p) => Sequence([p]), None => no_feature_list() }
-  } else { no_feature_list() };
+  } else {
+    match g {
+      f: k.Feature => feature_types(f).filter(|t| behavior_or_step(t)).flatMap(|t|
+        match parameters_of(t, 0).at(i) { Some(p) => Sequence([p]), None => no_feature_list() }),
+      _ => no_feature_list()
+    }
+  };
 
 // A behavior's or step's own parameters, followed by those of its first
 // general that has more (which its own redefine by position).
@@ -1385,7 +1442,7 @@ fn transition_redefined(f:k.Feature)->Sequence<k.Feature> =
         lib(f, "Actions::TransitionAction::effect").selectByKind::<k.Feature>()
       } else { no_feature_list() }
     },
-    None => no_feature_list()
+    None => resolution.transition_link_redefinition(f)
   };
 
 // FeatureAdapter.getAllRedefinedFeatures: the feature and every feature it
@@ -1570,9 +1627,9 @@ fn connector_default(c:k.Connector)->String =
   if owned_ends(c).size() == 2 {
     match c {
       _: k.BindingConnector => "Links::selfLinks",
-      _: k.Succession => "Occurrences::happensBeforeLinks",
       _: k.FlowUsage => implicit.library_default(c),
       _: k.Flow => implicit.library_default(c),
+      _: k.Succession => "Occurrences::happensBeforeLinks",
       _: k.AllocationUsage => "Allocations::allocations",
       _: k.InterfaceUsage => "Interfaces::binaryInterfaces",
       _: k.ConnectionUsage => "Connections::binaryConnections",

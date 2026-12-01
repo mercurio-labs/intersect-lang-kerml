@@ -1,0 +1,2157 @@
+[
+  {
+    "file": "01.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 32,
+        "end": 33,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "type",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 47,
+        "end": 48,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class A; class B :> A; feature x : A; }"
+  },
+  {
+    "file": "02.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 23,
+        "end": 24,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class B :> A; class A; }"
+  },
+  {
+    "file": "03.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Missing",
+        "sourceText": "Missing",
+        "start": 23,
+        "end": 30,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Classifier 'Missing'."
+    ],
+    "source": "package P { class B :> Missing; }"
+  },
+  {
+    "file": "04.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Q::A",
+        "sourceText": "Q::A",
+        "start": 46,
+        "end": 50,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q { class A; } class B :> Q::A; }"
+  },
+  {
+    "file": "05.kerml",
+    "accepted": false,
+    "references": [],
+    "errors": [
+      "no viable alternative at input '/*space*/'",
+      "mismatched input '::' expecting '}'",
+      "extraneous input '}' expecting EOF"
+    ],
+    "source": "package P { package Q { class 'A B'; } class B :> Q /*space*/ :: 'A B'; }"
+  },
+  {
+    "file": "06.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 41,
+        "end": 42,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class A; class A; class B :> A; }"
+  },
+  {
+    "file": "07.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 53,
+        "end": 54,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class A; package Q { class A; class B :> A; } }"
+  },
+  {
+    "file": "08.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 32,
+        "end": 33,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 35,
+        "end": 36,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class A; class B :> A, A; }"
+  },
+  {
+    "file": "11.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 38,
+        "end": 39,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "type",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 50,
+        "end": 51,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def A; part def B :> A; part x : A; }"
+  },
+  {
+    "file": "12.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 26,
+        "end": 27,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def B :> A; part def A; }"
+  },
+  {
+    "file": "13.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Missing",
+        "sourceText": "Missing",
+        "start": 26,
+        "end": 33,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Classifier 'Missing'."
+    ],
+    "source": "package P { part def B :> Missing; }"
+  },
+  {
+    "file": "14.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Q::A",
+        "sourceText": "Q::A",
+        "start": 52,
+        "end": 56,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q { part def A; } part def B :> Q::A; }"
+  },
+  {
+    "file": "15.sysml",
+    "accepted": false,
+    "references": [],
+    "errors": [
+      "no viable alternative at input '/*space*/'",
+      "mismatched input '::' expecting '}'",
+      "extraneous input '}' expecting EOF"
+    ],
+    "source": "package P { package Q { part def 'A B'; } part def B :> Q /*space*/ :: 'A B'; }"
+  },
+  {
+    "file": "16.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 50,
+        "end": 51,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def A; part def A; part def B :> A; }"
+  },
+  {
+    "file": "17.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 62,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def A; package Q { part def A; part def B :> A; } }"
+  },
+  {
+    "file": "18.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 38,
+        "end": 39,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 41,
+        "end": 42,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def A; part def B :> A, A; }"
+  },
+  {
+    "file": "19.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Q :: 'A B'",
+        "sourceText": "Q :: 'A B'",
+        "start": 50,
+        "end": 60,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Classifier 'Q :: 'A B''."
+    ],
+    "source": "package P { package Q { class 'A B'; } class B :> Q :: 'A B'; }"
+  },
+  {
+    "file": "20.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Q :: 'A B'",
+        "sourceText": "Q :: 'A B'",
+        "start": 56,
+        "end": 66,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Classifier 'Q :: 'A B''."
+    ],
+    "source": "package P { package Q { part def 'A B'; } part def B :> Q :: 'A B'; }"
+  },
+  {
+    "file": "21.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'🚀'",
+        "sourceText": "'🚀'",
+        "start": 35,
+        "end": 39,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class '🚀'; class B :> '🚀'; }"
+  },
+  {
+    "file": "217.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "conjugatedPortDefinition",
+        "spelling": "~'Power~Bus'",
+        "sourceText": "~'Power~Bus'",
+        "start": 43,
+        "end": 55,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ConjugatedPortDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { port def 'Power~Bus'; port p : ~'Power~Bus'; }"
+  },
+  {
+    "file": "218.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "conjugatedPortDefinition",
+        "spelling": "~'Q::~R'::'A~B'",
+        "sourceText": "~'Q::~R'::'A~B'",
+        "start": 57,
+        "end": 72,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ConjugatedPortDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package 'Q::~R' { port def 'A~B'; } port p : ~'Q::~R'::'A~B'; }"
+  },
+  {
+    "file": "219.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "conjugatedPortDefinition",
+        "spelling": "~ '~~~'",
+        "sourceText": "~ '~~~'",
+        "start": 37,
+        "end": 44,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ConjugatedPortDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { port def '~~~'; port p : ~ '~~~'; }"
+  },
+  {
+    "file": "22.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'🚀'",
+        "sourceText": "'🚀'",
+        "start": 41,
+        "end": 45,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def '🚀'; part def B :> '🚀'; }"
+  },
+  {
+    "file": "220.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "conjugatedPortDefinition",
+        "spelling": "~ Straight",
+        "sourceText": "~\tStraight",
+        "start": 40,
+        "end": 50,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ConjugatedPortDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "conjugatedPortDefinition",
+        "spelling": "~ Straight",
+        "sourceText": "~\nStraight",
+        "start": 61,
+        "end": 71,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ConjugatedPortDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { port def Straight; port a : ~\tStraight; port b : ~\nStraight; }"
+  },
+  {
+    "file": "221.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 59,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 78,
+        "end": 79,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 99,
+        "end": 100,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature :>> a; feature y subsets f; } }"
+  },
+  {
+    "file": "222.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 59,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 86,
+        "end": 87,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 107,
+        "end": 108,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Feature 'f'."
+    ],
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature renamed :>> a; feature y subsets f; } }"
+  },
+  {
+    "file": "223.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 62,
+        "end": 66,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 78,
+        "end": 79,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 96,
+        "end": 97,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "PartUsage",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def Base { part <f> a; } part def Derived :> Base { part :>> a; part y subsets f; } }"
+  },
+  {
+    "file": "224.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "memberElement",
+        "spelling": "'~Power'",
+        "sourceText": "'~Power'",
+        "start": 43,
+        "end": 51,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "conjugatedPortDefinition",
+        "spelling": "~Power",
+        "sourceText": "~Power",
+        "start": 62,
+        "end": 68,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ConjugatedPortDefinition",
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Element ''~Power''."
+    ],
+    "source": "package P { port def Power; alias Mate for '~Power'; port p : ~Power; }"
+  },
+  {
+    "file": "225.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "conjugatedPortDefinition",
+        "spelling": "~'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~'",
+        "sourceText": "~'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~'",
+        "start": 334,
+        "end": 637,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ConjugatedPortDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { port def '~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~'; port p : ~'~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~'; }"
+  },
+  {
+    "file": "226.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 59,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 86,
+        "end": 87,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "renamed",
+        "sourceText": "renamed",
+        "start": 113,
+        "end": 120,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "Base::f",
+        "sourceText": "Base::f",
+        "start": 147,
+        "end": 154,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature renamed :>> a; feature fromOwn subsets renamed; feature fromBase subsets Base::f; } }\n"
+  },
+  {
+    "file": "227.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 80,
+        "end": 84,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 107,
+        "end": 108,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 130,
+        "end": 131,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { feature <f> outside; class Base { feature <f> a; } class Derived :> Base { feature use subsets f; feature renamed :>> a; } }\n"
+  },
+  {
+    "file": "228.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 74,
+        "end": 78,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 101,
+        "end": 102,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "g",
+        "sourceText": "g",
+        "start": 124,
+        "end": 125,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class Base { feature <f> a; feature <g> b; } class Derived :> Base { feature renamed :>> a; feature use subsets g; } }\n"
+  },
+  {
+    "file": "229.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 55,
+        "end": 59,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 82,
+        "end": 83,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Mid",
+        "sourceText": "Mid",
+        "start": 104,
+        "end": 107,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 130,
+        "end": 131,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Feature 'f'."
+    ],
+    "source": "package P { class Base { feature <f> a; } class Mid :> Base { feature renamed :>> a; } class Derived :> Mid { feature use subsets f; } }\n"
+  },
+  {
+    "file": "23.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "importedNamespace",
+        "spelling": "Q",
+        "sourceText": "Q",
+        "start": 50,
+        "end": 51,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Package",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 67,
+        "end": 68,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q { class A; } private import Q::*; class B :> A; }"
+  },
+  {
+    "file": "230.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 56,
+        "end": 60,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 83,
+        "end": 84,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 103,
+        "end": 107,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Left",
+        "sourceText": "Left",
+        "start": 126,
+        "end": 130,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "superclassifier",
+        "spelling": "Right",
+        "sourceText": "Right",
+        "start": 132,
+        "end": 137,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 160,
+        "end": 161,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class Base { feature <f> a; } class Left :> Base { feature renamed :>> a; } class Right :> Base; class Derived :> Left, Right { feature use subsets f; } }\n"
+  },
+  {
+    "file": "231.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 59,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "Base::a",
+        "sourceText": "Base::a",
+        "start": 86,
+        "end": 93,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 115,
+        "end": 116,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Feature 'f'."
+    ],
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature renamed :>> Base::a; feature use subsets f; } }\n"
+  },
+  {
+    "file": "232.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 59,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 86,
+        "end": 87,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 109,
+        "end": 110,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature renameA :>> a; feature renameB :>> a; } }\n"
+  },
+  {
+    "file": "233.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 67,
+        "end": 71,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 96,
+        "end": 97,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "AttributeUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 119,
+        "end": 120,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Feature 'f'."
+    ],
+    "source": "package P { part def Base { attribute <f> a; } part def Derived :> Base { attribute renamed :>> a; attribute y subsets f; } }\n"
+  },
+  {
+    "file": "234.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 59,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 86,
+        "end": 87,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "Derived::f",
+        "sourceText": "Derived::f",
+        "start": 111,
+        "end": 121,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Feature 'Derived::f'."
+    ],
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature renamed :>> a; } feature use subsets Derived::f; }\n"
+  },
+  {
+    "file": "235.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 59,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "Derived::a",
+        "sourceText": "Derived::a",
+        "start": 86,
+        "end": 96,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Feature",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "subsettedFeature",
+        "spelling": "f",
+        "sourceText": "f",
+        "start": 118,
+        "end": 119,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Feature 'f'."
+    ],
+    "source": "package P { class Base { feature <f> a; } class Derived :> Base { feature renamed :>> Derived::a; feature use subsets f; } }\n"
+  },
+  {
+    "file": "236.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Curve",
+        "sourceText": "Curve",
+        "start": 84,
+        "end": 89,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ItemDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "type",
+        "spelling": "Curve",
+        "sourceText": "Curve",
+        "start": 168,
+        "end": 173,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ItemDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 199,
+        "end": 203,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "targetClass": "ItemDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "revolvedCurve",
+        "sourceText": "revolvedCurve",
+        "start": 280,
+        "end": 293,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ItemUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "type",
+        "spelling": "Rectangle",
+        "sourceText": "Rectangle",
+        "start": 296,
+        "end": 305,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "ItemDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "length",
+        "sourceText": "length",
+        "start": 328,
+        "end": 334,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "AttributeUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "memberElement",
+        "spelling": "rectangleLength",
+        "sourceText": "rectangleLength",
+        "start": 337,
+        "end": 352,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "AttributeUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "width",
+        "sourceText": "width",
+        "start": 374,
+        "end": 379,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "targetClass": "AttributeUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "memberElement",
+        "spelling": "rectangleWidth",
+        "sourceText": "rectangleWidth",
+        "start": 382,
+        "end": 396,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "targetClass": "AttributeUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "revolvedCurve::isClosed",
+        "sourceText": "revolvedCurve::isClosed",
+        "start": 418,
+        "end": 441,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "AttributeUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "redefinedFeature",
+        "spelling": "Rectangle::isClosed",
+        "sourceText": "Rectangle::isClosed",
+        "start": 443,
+        "end": 462,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "AttributeUsage",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package Geometry {\n  item def Curve { attribute isClosed; }\n  item def Rectangle :> Curve { attribute length; attribute width; }\n  item def Base { item revolvedCurve : Curve; }\n  item def Derived :> Base {\n    attribute rectangleLength;\n    attribute rectangleWidth;\n    item :>> revolvedCurve : Rectangle {\n      attribute :>> length = rectangleLength;\n      attribute :>> width = rectangleWidth;\n      attribute :>> revolvedCurve::isClosed, Rectangle::isClosed;\n    }\n  }\n}\n"
+  },
+  {
+    "file": "237.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "EarlierBase",
+        "sourceText": "EarlierBase",
+        "start": 82,
+        "end": 93,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ItemDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "type",
+        "spelling": "EarlierBase",
+        "sourceText": "EarlierBase",
+        "start": 126,
+        "end": 137,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ItemDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Shell",
+        "sourceText": "Shell",
+        "start": 160,
+        "end": 165,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "targetClass": "ItemDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "base",
+        "sourceText": "base",
+        "start": 181,
+        "end": 185,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ItemUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "type",
+        "spelling": "LaterBase",
+        "sourceText": "LaterBase",
+        "start": 188,
+        "end": 197,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "ItemDefinition",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "redefinedFeature",
+        "spelling": "base::edges",
+        "sourceText": "base::edges",
+        "start": 214,
+        "end": 225,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ItemUsage",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "redefinedFeature",
+        "spelling": "LaterBase::edges",
+        "sourceText": "LaterBase::edges",
+        "start": 227,
+        "end": 243,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "ItemUsage",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package Geometry {\n  item def EarlierBase { item edges; }\n  item def LaterBase :> EarlierBase;\n  item def Shell { item base : EarlierBase; }\n  item def Cone :> Shell {\n    item :>> base : LaterBase {\n      ref :>> base::edges, LaterBase::edges;\n    }\n  }\n}\n"
+  },
+  {
+    "file": "24.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "importedNamespace",
+        "spelling": "Q",
+        "sourceText": "Q",
+        "start": 53,
+        "end": 54,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Package",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 73,
+        "end": 74,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q { part def A; } private import Q::*; part def B :> A; }"
+  },
+  {
+    "file": "25.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2",
+        "feature": "importedNamespace",
+        "spelling": "Q",
+        "sourceText": "Q",
+        "start": 73,
+        "end": 74,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Package",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3",
+        "feature": "importedNamespace",
+        "spelling": "R",
+        "sourceText": "R",
+        "start": 94,
+        "end": 95,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Package",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 111,
+        "end": 112,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q { class A; } package R { class A; } private import Q::*; private import R::*; class B :> A; }"
+  },
+  {
+    "file": "26.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2",
+        "feature": "importedNamespace",
+        "spelling": "Q",
+        "sourceText": "Q",
+        "start": 79,
+        "end": 80,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Package",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3",
+        "feature": "importedNamespace",
+        "spelling": "R",
+        "sourceText": "R",
+        "start": 100,
+        "end": 101,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Package",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/4/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 120,
+        "end": 121,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q { part def A; } package R { part def A; } private import Q::*; private import R::*; part def B :> A; }"
+  },
+  {
+    "file": "27.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'A::B'",
+        "sourceText": "'A::B'",
+        "start": 37,
+        "end": 43,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class 'A::B'; class C :> 'A::B'; }"
+  },
+  {
+    "file": "28.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'A::B'",
+        "sourceText": "'A::B'",
+        "start": 43,
+        "end": 49,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def 'A::B'; part def C :> 'A::B'; }"
+  },
+  {
+    "file": "29.kerml",
+    "accepted": false,
+    "references": [],
+    "errors": [
+      "no viable alternative at input ';'"
+    ],
+    "source": "package P { type T; class C :> T; }"
+  },
+  {
+    "file": "30.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "a",
+        "sourceText": "a",
+        "start": 39,
+        "end": 40,
+        "index": null,
+        "targetPath": null,
+        "targetClass": null,
+        "external": false
+      }
+    ],
+    "errors": [
+      "Couldn't resolve reference to Classifier 'a'."
+    ],
+    "source": "package P { attribute a; part def C :> a; }"
+  },
+  {
+    "file": "31.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "general",
+        "spelling": "Base",
+        "sourceText": "Base",
+        "start": 39,
+        "end": 43,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Classifier",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "general",
+        "spelling": "T",
+        "sourceText": "T",
+        "start": 71,
+        "end": 72,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Type",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "type",
+        "spelling": "Local",
+        "sourceText": "Local",
+        "start": 87,
+        "end": 92,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { classifier Base; type T :> Base { class Local; } type U :> T { feature x : Local; } }"
+  },
+  {
+    "file": "32.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'Q::R'::'A::B'",
+        "sourceText": "'Q::R'::'A::B'",
+        "start": 56,
+        "end": 70,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package 'Q::R' { class 'A::B'; } class C :> 'Q::R'::'A::B'; }"
+  },
+  {
+    "file": "33.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'Q\\'::R'::'A\\\\::B'",
+        "sourceText": "'Q\\'::R'::'A\\\\::B'",
+        "start": 60,
+        "end": 78,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package 'Q\\'::R' { class 'A\\\\::B'; } class C :> 'Q\\'::R'::'A\\\\::B'; }"
+  },
+  {
+    "file": "34.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'A\\t::\\'B'",
+        "sourceText": "'A\\t::\\'B'",
+        "start": 41,
+        "end": 51,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class 'A\\t::\\'B'; class C :> 'A\\t::\\'B'; }"
+  },
+  {
+    "file": "35.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'Q\\\\'::'::A'",
+        "sourceText": "'Q\\\\'::'::A'",
+        "start": 54,
+        "end": 66,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package 'Q\\\\' { class '::A'; } class C :> 'Q\\\\'::'::A'; }"
+  },
+  {
+    "file": "36.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'A::'",
+        "sourceText": "'A::'",
+        "start": 36,
+        "end": 41,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class 'A::'; class C :> 'A::'; }"
+  },
+  {
+    "file": "37.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 43,
+        "end": 44,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { feature A; class A; class C :> A; }"
+  },
+  {
+    "file": "38.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 43,
+        "end": 44,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class A; feature A; class C :> A; }"
+  },
+  {
+    "file": "39.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Q::A",
+        "sourceText": "Q::A",
+        "start": 59,
+        "end": 63,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q {} package Q { class A; } class C :> Q::A; }"
+  },
+  {
+    "file": "40.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Q::A",
+        "sourceText": "Q::A",
+        "start": 69,
+        "end": 73,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q { class A; } package Q { class A; } class C :> Q::A; }"
+  },
+  {
+    "file": "41.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "Q::A",
+        "sourceText": "Q::A",
+        "start": 55,
+        "end": 59,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package Q { class A; class A; } class C :> Q::A; }"
+  },
+  {
+    "file": "42.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'A'",
+        "sourceText": "'A'",
+        "start": 43,
+        "end": 46,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class A; class 'A'; class C :> 'A'; }"
+  },
+  {
+    "file": "43.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'$'::A",
+        "sourceText": "'$'::A",
+        "start": 48,
+        "end": 54,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package '$' { class A; } class C :> '$'::A; }"
+  },
+  {
+    "file": "44.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1",
+        "feature": "importedNamespace",
+        "spelling": "'Q::R'",
+        "sourceText": "'Q::R'",
+        "start": 55,
+        "end": 61,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Package",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 77,
+        "end": 78,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package 'Q::R' { class A; } private import 'Q::R'::*; class C :> A; }"
+  },
+  {
+    "file": "45.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'A::B'",
+        "sourceText": "'A::B'",
+        "start": 43,
+        "end": 49,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part def 'A::B'; part def C :> 'A::B'; }"
+  },
+  {
+    "file": "46.sysml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 46,
+        "end": 47,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "PartDefinition",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { part A; part def A; part def C :> A; }"
+  },
+  {
+    "file": "47.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "general",
+        "spelling": "G",
+        "sourceText": "G",
+        "start": 36,
+        "end": 37,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Classifier",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "general",
+        "spelling": "T",
+        "sourceText": "T",
+        "start": 61,
+        "end": 62,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Type",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "general",
+        "spelling": "U",
+        "sourceText": "U",
+        "start": 86,
+        "end": 87,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0",
+        "targetClass": "Type",
+        "external": false
+      },
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/3/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "type",
+        "spelling": "A",
+        "sourceText": "A",
+        "start": 102,
+        "end": 103,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { classifier G; type T :> G { class A; } type U :> T { class A; } type V :> U { feature x : A; } }"
+  },
+  {
+    "file": "48.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'A\\t'",
+        "sourceText": "'A\\t'",
+        "start": 50,
+        "end": 55,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class 'A\\\\t'; class 'A\\t'; class C :> 'A\\t'; }"
+  },
+  {
+    "file": "49.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/2/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'A'",
+        "sourceText": "'A'",
+        "start": 47,
+        "end": 50,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { class '\\'A\\''; class A; class C :> 'A'; }"
+  },
+  {
+    "file": "50.kerml",
+    "accepted": true,
+    "references": [
+      {
+        "owner": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/1/ownedRelatedElement/0/ownedRelationship/0",
+        "feature": "superclassifier",
+        "spelling": "'Q\\\"\\t::R'::'A\":B'",
+        "sourceText": "'Q\\\"\\t::R'::'A\":B'",
+        "start": 60,
+        "end": 78,
+        "index": null,
+        "targetPath": "$/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0/ownedRelationship/0/ownedRelatedElement/0",
+        "targetClass": "Class",
+        "external": false
+      }
+    ],
+    "errors": [],
+    "source": "package P { package 'Q\"\\t::R' { class 'A\\\":B'; } class C :> 'Q\\\"\\t::R'::'A\":B'; }"
+  }
+]

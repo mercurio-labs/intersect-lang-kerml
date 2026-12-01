@@ -29,8 +29,7 @@ import package intersect.kerml.implicitGeneralizations version "1" as implicit;
 // package without evaluating the filter conditions (`through_import`).
 //
 // Not covered yet: the rest of visibility, import filter conditions (every
-// member passes), escapes inside quoted names and quoted names containing
-// "::".
+// member passes).
 
 bind scope k.FeatureTyping.type = typing_type;
 bind scope k.Subclassification.superclassifier = superclassifier;
@@ -96,10 +95,16 @@ fn subsetted_feature(r:k.Subsetting, name:String)->Sequence<k.Feature> =
 // both fall back here depend on each other. Further out, effective names are
 // matched as in the Pilot: in `item :>> e1 { attribute :>> length = ...; }`
 // of `Rectangle`, `length` names Rectangle's own `attribute :>> length`.
-fn redefined_feature(r:k.Redefinition, name:String)->Sequence<k.Feature> {
-  let inherited_first = inherited_redefinable(r, name);
+fn redefined_feature(r:k.Redefinition, name:String)->Sequence<k.Feature> =
+  redefined_feature_in_phase(r, name, false);
+
+pub fn completed_redefined_feature(r:k.Redefinition, name:String)->Sequence<k.Feature> =
+  redefined_feature_in_phase(r, name, true);
+
+fn redefined_feature_in_phase(r:k.Redefinition, name:String, completed:Bool)->Sequence<k.Feature> {
+  let inherited_first = inherited_redefinable(r, name, completed);
   let found = if inherited_first.notEmpty() { inherited_first } else {
-    resolve_from(r, name, redefining(r), redefining_owner(r))
+    resolve_from(r, name, redefining(r), redefining_owner(r), completed)
   };
   found.flatMap(|m| elements_of(m).selectByKind::<k.Feature>())
 }
@@ -122,15 +127,20 @@ fn redefining_owner(r:k.Redefinition)->Sequence<k.Namespace> =
 // A named argument of an invocation (`tradeStudyObjective(selectedAlternative
 // = a)`) redefines a feature of the invoked type or feature, as the Pilot
 // resolves it; it is searched before the invocation's other generals.
-fn inherited_redefinable(r:k.Redefinition, name:String)->Sequence<k.Membership> =
-  if name.split("::").size() == 1 {
+fn inherited_redefinable(r:k.Redefinition, name:String, completed:Bool)->Sequence<k.Membership> =
+  if qualified_parts(name).size() == 1 {
     match ancestors::<k.Feature>(r).first() {
       Some(f) => match ancestors::<k.Type>(f).first() {
         Some(t) => {
           let invoked = invoked_members(t, name);
           if invoked.notEmpty() { invoked } else {
-            let found = inherited(t, name, []);
-            if found.notEmpty() { found } else { library_visible(t, name, []) }
+            let inherited = inherited_candidates(t, name, [], []);
+            let contextual = item_redefinition_candidates(t, name);
+            let candidates = Sequence(inherited.concat(contextual).distinct());
+            let found = if contextual.isEmpty() { inherited } else {
+              candidates.reject(|m| candidates.exists(|other| other != m && redefines(other, m)))
+            };
+            if found.notEmpty() { found } else { library_candidates(t, name, [], completed) }
           }
         },
         None => []
@@ -138,6 +148,30 @@ fn inherited_redefinable(r:k.Redefinition, name:String)->Sequence<k.Membership> 
       None => []
     }
   } else { [] };
+
+// A composite item owned by an item inherits through the subitem usage.
+// Compare that general with the declared generals so its redefinitions
+// hide the same features reached through the declared inheritance paths.
+fn item_redefinition_candidates(t:k.Type, name:String)->Sequence<k.Membership> =
+  match t {
+    u: k.ItemUsage => if u.isComposite && owned_by_item(u) {
+      let general = match u {
+        _: k.PartUsage => "Items::Item::subparts",
+        _ => "Items::Item::subitems"
+      };
+      library(u, general).reject(|g| g == t).flatMap(|g| visible(g, name, Sequence([t]), []))
+    } else { no_memberships() },
+    _ => no_memberships()
+  };
+
+fn owned_by_item(u:k.ItemUsage)->Bool =
+  match container::<k.FeatureMembership>(u) {
+    Some(m) => match container::<k.Type>(m) {
+      Some(owner) => oclIsKindOf::<k.ItemDefinition>(owner) || oclIsKindOf::<k.ItemUsage>(owner),
+      None => false
+    },
+    None => false
+  };
 
 fn invoked_members(t:k.Type, name:String)->Sequence<k.Membership> =
   match t {
@@ -349,17 +383,63 @@ fn previous_chaining(chains:OrderedSet<k.FeatureChaining>, r:k.FeatureChaining, 
     None => None
   };
 
+// Keep quotes and escapes until comparing a segment with a stored name.
+// An unquoted $ is a global qualifier; a quoted '$' is an ordinary name.
+fn qualified_parts(name:String)->Sequence<String> {
+  let parts = name.split("::");
+  if parts.size() < 2 || name.split("'").size() == 1 { parts }
+  else { join_quoted_parts(parts, 0, "", false) }
+}
+
+fn join_quoted_parts(parts:Sequence<String>, i:Int64, pending:String, quoted:Bool)->Sequence<String> =
+  match parts.at(i) {
+    Some(part) => {
+      let segment = if quoted { pending + "::" + part } else { part };
+      let pieces = part.split("'");
+      if quoted != odd_unescaped_quotes(pieces, 0, pieces.size() - 1) {
+        join_quoted_parts(parts, i + 1, segment, true)
+      } else {
+        Sequence([segment]).concat(join_quoted_parts(parts, i + 1, "", false))
+      }
+    },
+    None => if quoted { Sequence([pending]) } else { [] }
+  };
+
+// Each piece before the last ends at a quote. Paired backslashes cancel
+// before that quote, so only a trailing unpaired backslash escapes it.
+fn odd_unescaped_quotes(pieces:Sequence<String>, start:Int64, end:Int64)->Bool =
+  if start >= end { false } else {
+    if start + 1 == end {
+      match pieces.at(start) {
+        Some(piece) => {
+          let pairs = piece.split("\\\\");
+          match pairs.at(pairs.size() - 1) {
+            Some(tail) => {
+              let singles = tail.split("\\");
+              singles.size() == 1 || singles.at(singles.size() - 1) != Some("")
+            },
+            None => false
+          }
+        },
+        None => false
+      }
+    } else {
+      let middle = start + (end - start) / 2;
+      odd_unescaped_quotes(pieces, start, middle) != odd_unescaped_quotes(pieces, middle, end)
+    }
+  };
+
 // Memberships named by a possibly qualified name, seen from element `r`.
-pub fn resolve(r:k.Element, name:String)->Sequence<k.Membership> = resolve_from(r, name, [], no_namespaces());
+pub fn resolve(r:k.Element, name:String)->Sequence<k.Membership> = resolve_from(r, name, [], no_namespaces(), false);
 
 // As `resolve`, except that a first segment naming one of `except` is
 // skipped and the search goes on outward, and that in the namespaces of
 // `declared_only` the first segment matches only declared names.
-fn resolve_from(r:k.Element, name:String, except:Sequence<k.Element>, declared_only:Sequence<k.Namespace>)->Sequence<k.Membership> {
-  let parts = name.split("::");
+fn resolve_from(r:k.Element, name:String, except:Sequence<k.Element>, declared_only:Sequence<k.Namespace>, completed:Bool)->Sequence<k.Membership> {
+  let parts = qualified_parts(name);
   match parts.first() {
-    Some(head) => if head == "$" { global_qualified(r, parts) } else {
-      qualified(first_visible(r, search_scopes(r), head, 0, except, declared_only), parts, 1)
+    Some(head) => if head == "$" { global_qualified_avoiding(r, parts, except, completed) } else {
+      qualified_avoiding(first_visible_in_phase(r, search_scopes(r), head, 0, except, declared_only, completed), parts, 1, except, completed)
     },
     None => []
   }
@@ -367,7 +447,7 @@ fn resolve_from(r:k.Element, name:String, except:Sequence<k.Element>, declared_o
 
 // As `resolve`, from the given enclosing namespaces.
 fn resolve_in(r:k.Element, name:String, scopes:OrderedSet<k.Namespace>)->Sequence<k.Membership> {
-  let parts = name.split("::");
+  let parts = qualified_parts(name);
   match parts.first() {
     Some(head) => if head == "$" { global_qualified(r, parts) } else {
       qualified(first_visible(r, scopes, head, 0, [], no_namespaces()), parts, 1)
@@ -380,8 +460,11 @@ fn resolve_in(r:k.Element, name:String, scopes:OrderedSet<k.Namespace>)->Sequenc
 // `$` are resolved from the root namespaces only, so an enclosing package
 // named `'$'` or `A` does not hide the library's.
 fn global_qualified(r:k.Element, parts:Sequence<String>)->Sequence<k.Membership> =
+  global_qualified_avoiding(r, parts, [], false);
+
+fn global_qualified_avoiding(r:k.Element, parts:Sequence<String>, except:Sequence<k.Element>, completed:Bool)->Sequence<k.Membership> =
   match parts.at(1) {
-    Some(head) => qualified(global(r, head), parts, 2),
+    Some(head) => qualified_avoiding(global(r, head), parts, 2, except, completed),
     None => []
   };
 
@@ -478,7 +561,7 @@ fn connector_of_end(ns:k.Namespace)->Option<k.Connector> =
 // a last resort, keeps the imports of one namespace from depending on each
 // other.
 fn resolve_import(r:k.Import, name:String)->Sequence<k.Membership> {
-  let parts = name.split("::");
+  let parts = qualified_parts(name);
   match parts.first() {
     Some(head) => if head == "$" { global_qualified(r, parts) } else {
       match ancestors::<k.Namespace>(r).first() {
@@ -507,7 +590,7 @@ fn resolve_import(r:k.Import, name:String)->Sequence<k.Membership> {
 // as in the Pilot, `feature this : Occurrence default self` names the
 // enclosing `Occurrence::self`.
 fn resolve_member(r:k.Membership, name:String)->Sequence<k.Membership> {
-  let parts = name.split("::");
+  let parts = qualified_parts(name);
   match parts.first() {
     Some(head) => if head == "$" { global_qualified(r, parts) } else { match ancestors::<k.Namespace>(r).first() {
       Some(owner) => {
@@ -573,7 +656,10 @@ fn owned_or_inherited(ns:k.Namespace, name:String)->Sequence<k.Membership> {
 // is searched for its owned members only: as in the Pilot, the members it
 // inherits from its types (`LengthValue::num`) do not hide those of the
 // namespace around it.
-fn first_visible(r:k.Element, scopes:OrderedSet<k.Namespace>, name:String, i:Int64, except:Sequence<k.Element>, declared_only:Sequence<k.Namespace>)->Sequence<k.Membership> {
+fn first_visible(r:k.Element, scopes:OrderedSet<k.Namespace>, name:String, i:Int64, except:Sequence<k.Element>, declared_only:Sequence<k.Namespace>)->Sequence<k.Membership> =
+  first_visible_in_phase(r, scopes, name, i, except, declared_only, false);
+
+fn first_visible_in_phase(r:k.Element, scopes:OrderedSet<k.Namespace>, name:String, i:Int64, except:Sequence<k.Element>, declared_only:Sequence<k.Namespace>, completed:Bool)->Sequence<k.Membership> {
   let enclosing = match r {
     _: k.Redefinition => ancestors::<k.Feature>(r).selectByKind::<k.Element>(),
     _ => naming_owners(r)
@@ -581,7 +667,7 @@ fn first_visible(r:k.Element, scopes:OrderedSet<k.Namespace>, name:String, i:Int
   let avoid = if in_reference_naming(r) {
     enclosing.concat(except).concat(derived_named_members(scopes))
   } else { enclosing.concat(except).concat(reference_named_members(scopes)) };
-  first_visible_from(r, scopes, name, i, except, avoid, valued_features(r), declared_only)
+  first_visible_from(r, scopes, name, i, except, avoid, valued_features(r), declared_only, completed)
 }
 
 // A perform (`perform a.b;`) or a variant written as a reference (`variant
@@ -642,15 +728,15 @@ fn derived_named_members(scopes:OrderedSet<k.Namespace>)->Sequence<k.Element> =
     None => reference_named_members(scopes)
   };
 
-fn first_visible_from(r:k.Element, scopes:OrderedSet<k.Namespace>, name:String, i:Int64, except:Sequence<k.Element>, avoid:Sequence<k.Element>, valued:Sequence<k.Namespace>, declared_only:Sequence<k.Namespace>)->Sequence<k.Membership> =
+fn first_visible_from(r:k.Element, scopes:OrderedSet<k.Namespace>, name:String, i:Int64, except:Sequence<k.Element>, avoid:Sequence<k.Element>, valued:Sequence<k.Namespace>, declared_only:Sequence<k.Namespace>, completed:Bool)->Sequence<k.Membership> =
   match scopes.at(i) {
     Some(scope) => {
       let effective = !declared_only.contains(scope);
       let candidates = if valued.contains(scope) { owned_named(scope, name, avoid, effective) } else {
-        enclosing_visible(scope, name, resolving(r), avoid, effective)
+        enclosing_visible(scope, name, resolving(r), avoid, effective, completed)
       };
       let found = Sequence(candidates.reject(|m| elements_of(m).exists(|e| except.contains(e))));
-      if found.isEmpty() { first_visible_from(r, scopes, name, i + 1, except, avoid, valued, declared_only) } else { found }
+      if found.isEmpty() { first_visible_from(r, scopes, name, i + 1, except, avoid, valued, declared_only, completed) } else { found }
     },
     None => global(r, name)
   };
@@ -683,12 +769,12 @@ fn value_owner(v:k.FeatureValue)->Sequence<k.Namespace> =
 fn no_namespaces()->Sequence<k.Namespace> = [];
 
 // `visible_skipping` for an enclosing namespace of a reference.
-fn enclosing_visible(ns:k.Namespace, name:String, skip:Sequence<k.Import>, avoid:Sequence<k.Element>, effective:Bool)->Sequence<k.Membership> {
+fn enclosing_visible(ns:k.Namespace, name:String, skip:Sequence<k.Import>, avoid:Sequence<k.Element>, effective:Bool, completed:Bool)->Sequence<k.Membership> {
   let owned = owned_named(ns, name, avoid, effective);
   let found = if owned.notEmpty() { owned } else {
-    if skip.isEmpty() { not_owned(ns, name, [], skip) } else { not_owned_direct(ns, name, skip) }
+    if skip.isEmpty() { not_owned_avoiding(ns, name, [], skip, avoid) } else { not_owned_direct(ns, name, skip) }
   };
-  if found.notEmpty() { found } else { library_visible(ns, name, skip) }
+  if found.notEmpty() { found } else { library_visible_avoiding(ns, name, skip, avoid, completed) }
 }
 
 // While an import is resolved (`skip` holds its namespace's imports), the
@@ -795,12 +881,17 @@ fn global(r:k.Element, name:String)->Sequence<k.Membership> =
   roots::<k.Namespace>(r).flatMap(|root| contents::<k.Membership>(root).filter(|m| named(m, name)));
 
 fn qualified(found:Sequence<k.Membership>, parts:Sequence<String>, i:Int64)->Sequence<k.Membership> =
+  qualified_avoiding(found, parts, i, [], false);
+
+fn qualified_avoiding(found:Sequence<k.Membership>, parts:Sequence<String>, i:Int64, except:Sequence<k.Element>, completed:Bool)->Sequence<k.Membership> =
   match parts.at(i) {
-    Some(segment) => qualified(
+    Some(segment) => qualified_avoiding(
       found.flatMap(|m| elements_of(m).selectByKind::<k.Namespace>()
-        .flatMap(|ns| visible_or_library(ns, segment))),
+        .flatMap(|ns| visible_avoiding(ns, segment, except, completed))),
       parts,
-      i + 1),
+      i + 1,
+      except,
+      completed),
     None => found
   };
 
@@ -813,8 +904,11 @@ fn visible(ns:k.Namespace, name:String, visited:Sequence<k.Namespace>, skip:Sequ
 }
 
 // Inherited members, then imports.
-fn not_owned(ns:k.Namespace, name:String, visited:Sequence<k.Namespace>, skip:Sequence<k.Import>)->Sequence<k.Membership> {
-  let general = inherited_skipping(ns, name, visited, skip);
+fn not_owned(ns:k.Namespace, name:String, visited:Sequence<k.Namespace>, skip:Sequence<k.Import>)->Sequence<k.Membership> =
+  not_owned_avoiding(ns, name, visited, skip, []);
+
+fn not_owned_avoiding(ns:k.Namespace, name:String, visited:Sequence<k.Namespace>, skip:Sequence<k.Import>, except:Sequence<k.Element>)->Sequence<k.Membership> {
+  let general = without_explicit_redefinitions(ns, inherited_candidates(ns, name, visited, skip), except);
   if general.notEmpty() { general } else {
     let imports = Sequence(contents::<k.Import>(ns).reject(|i| skip.contains(i)));
     imported(name, visited.concat(Sequence([ns])), skip, imports, 0)
@@ -920,6 +1014,9 @@ fn inherited(ns:k.Namespace, name:String, visited:Sequence<k.Namespace>)->Sequen
   inherited_skipping(ns, name, visited, []);
 
 fn inherited_skipping(ns:k.Namespace, name:String, visited:Sequence<k.Namespace>, skip:Sequence<k.Import>)->Sequence<k.Membership> =
+  without_explicit_redefinitions(ns, inherited_candidates(ns, name, visited, skip), []);
+
+fn inherited_candidates(ns:k.Namespace, name:String, visited:Sequence<k.Namespace>, skip:Sequence<k.Import>)->Sequence<k.Membership> =
   match ns {
     t: k.Type => {
       let path = visited.concat(Sequence([ns]));
@@ -934,6 +1031,29 @@ fn inherited_skipping(ns:k.Namespace, name:String, visited:Sequence<k.Namespace>
       } else { found }
     },
     _ => []
+  };
+
+// A feature owned by this namespace can redefine an inherited member under
+// a different name. Compare the targets by identity so that unrelated members
+// that happen to share a name remain visible. The redefining feature of the
+// reference being resolved is excluded, as in Pilot's KerMLScope.gen. An
+// enclosing feature excluded from effective-name matching also cannot hide
+// the inherited member that its nested redefinition needs to find.
+fn without_explicit_redefinitions(ns:k.Namespace, found:Sequence<k.Membership>, except:Sequence<k.Element>)->Sequence<k.Membership> =
+  if found.isEmpty() { found } else {
+    match ns {
+      t: k.Type => {
+        let redefinitions = Sequence(contents::<k.FeatureMembership>(t)
+          .flatMap(|m| contents::<k.Feature>(m))
+          .reject(|f| except.contains(f))
+          .flatMap(|f| contents::<k.Redefinition>(f)));
+        if redefinitions.isEmpty() { found } else {
+          found.reject(|m| elements_of(m).selectByKind::<k.Feature>()
+            .exists(|f| redefinitions.exists(|r| redefined_of(r) == f)))
+        }
+      },
+      _ => found
+    }
   };
 
 // A parameter of a behavior or step (an owned feature with a direction,
@@ -1541,6 +1661,12 @@ fn visible_skipping(ns:k.Namespace, name:String, skip:Sequence<k.Import>)->Seque
   if found.notEmpty() { found } else { library_visible(ns, name, skip) }
 }
 
+fn visible_avoiding(ns:k.Namespace, name:String, except:Sequence<k.Element>, completed:Bool)->Sequence<k.Membership> {
+  let owned = owned_named(ns, name, except, true);
+  let found = if owned.notEmpty() { owned } else { not_owned_avoiding(ns, name, [], [], except) };
+  if found.notEmpty() { found } else { library_visible_avoiding(ns, name, [], except, completed) }
+}
+
 // A binary association (two owned ends) also specializes its metaclass's
 // binary default, even with explicit generals, as the Pilot adds it:
 // `connection def Causation :> Multicausation` with ends `theCause` and
@@ -1549,9 +1675,17 @@ fn visible_skipping(ns:k.Namespace, name:String, skip:Sequence<k.Import>)->Seque
 // the base default, it is looked up at the start of a search, not at each
 // step of the walk.
 fn library_visible(ns:k.Namespace, name:String, skip:Sequence<k.Import>)->Sequence<k.Membership> =
+  library_visible_avoiding(ns, name, skip, [], false);
+
+fn library_visible_avoiding(ns:k.Namespace, name:String, skip:Sequence<k.Import>, except:Sequence<k.Element>, completed:Bool)->Sequence<k.Membership> =
+  without_explicit_redefinitions(ns, library_candidates(ns, name, skip, completed), except);
+
+fn library_candidates(ns:k.Namespace, name:String, skip:Sequence<k.Import>, completed:Bool)->Sequence<k.Membership> =
   match ns {
     t: k.Type => {
-      let binary = binary_library(t).flatMap(|g| visible(g, name, Sequence([ns]), skip));
+      let binary = binary_library(t)
+        .reject(|g| completed && reaches_binary_default(t, g, Sequence([ns])))
+        .flatMap(|g| visible(g, name, Sequence([ns]), skip));
       if binary.notEmpty() { binary } else {
         // A parameter the type itself redefines by position is not
         // inherited from its default either: in `while c { ... perform body;
@@ -1566,6 +1700,15 @@ fn library_visible(ns:k.Namespace, name:String, skip:Sequence<k.Import>)->Sequen
     _ => []
   };
 
+// Completed-model lookup activates an implicit binary default only if the
+// inherited path cannot already supply that same type. Search by identity:
+// a renamed end may hide a name while the general still contributes the type.
+fn reaches_binary_default(t:k.Type, target:k.Namespace, visited:Sequence<k.Namespace>)->Bool {
+  let next = Sequence(implied_generals(t).reject(|g| visited.contains(g)));
+  next.contains(target) || next.selectByKind::<k.Type>().exists(|g|
+    binary_library(g).contains(target) || reaches_binary_default(g, target, visited.concat(Sequence([g]))))
+}
+
 pub fn binary_library(t:k.Type)->Sequence<k.Namespace> {
   let binary_name = implicit.binary_default(t);
   if binary_name == "" { [] } else {
@@ -1575,7 +1718,7 @@ pub fn binary_library(t:k.Type)->Sequence<k.Namespace> {
 
 // A library element by its qualified name, from the loaded root namespaces.
 pub fn library(r:k.Element, name:String)->Sequence<k.Namespace> {
-  let parts = name.split("::");
+  let parts = qualified_parts(name);
   match parts.first() {
     Some(head) => qualified(global(r, head), parts, 1)
       .flatMap(|m| elements_of(m).selectByKind::<k.Namespace>()),
@@ -1598,7 +1741,7 @@ fn stored_general(s:k.Specialization)->Sequence<k.Namespace> =
     x: k.FeatureTyping => Sequence([x.type]),
     x: k.Redefinition => Sequence([x.redefinedFeature]),
     x: k.Subsetting => Sequence([x.subsettedFeature]),
-    _ => []
+    _ => Sequence([s.general])
   };
 
 // SysML: the implicit `PortConjugation` of a conjugated port definition
@@ -1713,16 +1856,69 @@ fn feature_naming_features(f:k.Feature)->Sequence<k.Feature> =
     None => match contents::<k.FeatureChaining>(f).last() {
       Some(c) => Sequence([c.chainingFeature]),
       None => {
-        let payload = transition_payload(f);
-        if payload.notEmpty() { payload } else {
-          let trigger = transition_trigger(f);
-          if trigger.notEmpty() { trigger } else {
-            let result = implicitly_redefined(f);
-            if result.notEmpty() { result } else { positionally_redefined(f) }
+        let assignment = assignment_redefinitions(f);
+        if assignment.notEmpty() { assignment } else {
+          let payload = transition_payload(f);
+          if payload.notEmpty() { payload } else {
+            let transition = transition_trigger(f).concat(transition_link_redefinition(f));
+            if transition.notEmpty() { transition } else {
+              let result = implicitly_redefined(f);
+              if result.notEmpty() { result } else { positionally_redefined(f) }
+            }
           }
         }
       }
     }
+  };
+
+// The first parameter of a feature-write action specializes its inherited
+// target parameter. Its nested features redefine the feature access roles.
+pub fn assignment_redefinitions(f:k.Feature)->Sequence<k.Feature> =
+  if contents::<k.Redefinition>(f).notEmpty() { no_features() } else {
+    match assignment_target_owner(f) {
+      Some(_) => positionally_redefined(f),
+      None => match immediate_owning_feature(f) {
+        Some(parent) => match assignment_target_owner(parent) {
+          Some(_) => library(f, "FeatureReferencingPerformances::FeatureAccessPerformance::onOccurrence::startingAt")
+            .selectByKind::<k.Feature>(),
+          None => assignment_accessed_redefinitions(f, parent)
+        },
+        None => no_features()
+      }
+    }
+  };
+
+fn assignment_target_owner(f:k.Feature)->Option<k.AssignmentActionUsage> =
+  match container::<k.FeatureMembership>(f) {
+    Some(m) => match container::<k.AssignmentActionUsage>(m) {
+      Some(a) => if owned_parameters(a).first() == Some(f) { Some(a) } else { None },
+      None => None
+    },
+    None => None
+  };
+
+fn immediate_owning_feature(f:k.Feature)->Option<k.Feature> =
+  match container::<k.FeatureMembership>(f) {
+    Some(m) => container::<k.Feature>(m),
+    None => None
+  };
+
+fn assignment_accessed_redefinitions(f:k.Feature, parent:k.Feature)->Sequence<k.Feature> =
+  match immediate_owning_feature(parent) {
+    Some(target) => match assignment_target_owner(target) {
+      Some(action) => if contents::<k.FeatureMembership>(parent)
+          .flatMap(|member| contents::<k.Feature>(member)).first() == Some(f) {
+        let library_slot = library(f, "FeatureReferencingPerformances::FeatureAccessPerformance::onOccurrence::startingAt::accessedFeature")
+          .selectByKind::<k.Feature>();
+        let referent = match contents::<k.Membership>(action).at(1) {
+          Some(m) => elements_of(m).selectByKind::<k.Feature>(),
+          None => no_features()
+        };
+        library_slot.concat(referent)
+      } else { no_features() },
+      None => no_features()
+    },
+    None => no_features()
   };
 
 // SysML: a transition's trigger action (`accept p via r`) redefines
@@ -1750,6 +1946,27 @@ fn transition_trigger(f:k.Feature)->Sequence<k.Feature> =
   };
 
 fn no_features()->Sequence<k.Feature> = [];
+
+// The first non-parameter feature outside the trigger, guard and effect
+// memberships of a transition is its link feature.
+pub fn transition_link_redefinition(f:k.Feature)->Sequence<k.Feature> =
+  match f {
+    _: k.ReferenceUsage => match container::<k.FeatureMembership>(f) {
+      Some(m) => match container::<k.TransitionUsage>(m) {
+        Some(t) => match Sequence(contents::<k.FeatureMembership>(t)).find(|member|
+          !oclIsKindOf::<k.TransitionFeatureMembership>(member)
+          && !oclIsKindOf::<k.ParameterMembership>(member)) {
+          Some(first) => if first == m {
+            library(f, "TransitionPerformances::TransitionPerformance::transitionLink").selectByKind::<k.Feature>()
+          } else { no_features() },
+          None => no_features()
+        },
+        None => no_features()
+      },
+      None => no_features()
+    },
+    _ => no_features()
+  };
 
 // SysML (ReferenceUsage::namingFeature): the second parameter of a
 // transition, its payload parameter, is named after the payload parameter of
@@ -1811,7 +2028,7 @@ fn result_parameter(t:k.Type, depth:Int64)->Sequence<k.Feature> =
   };
 
 // A spelling names a member by its name or short name, written plain or
-// quoted (`'not'`); escapes inside quotes are not decoded.
+// quoted (`'not'`). Stored names have already been unescaped.
 fn named(m:k.Membership, name:String)->Bool =
   match m {
     owning: k.OwningMembership => contents::<k.Element>(owning)
@@ -1821,8 +2038,75 @@ fn named(m:k.Membership, name:String)->Bool =
 
 fn spells(declared:Option<String>, name:String)->Bool =
   match declared {
-    Some(d) => d == name || "'" + d + "'" == name,
+    Some(d) => if d == name {
+      let quotes = name.split("'");
+      quotes.size() == 1 || quotes.first() != Some("")
+    } else {
+      if name.split("\\").size() == 1 { "'" + d + "'" == name } else {
+        let groups = name.split("\\\\");
+        "'" + d + "'" == decode_backslash_pairs(groups, 0, groups.size())
+      }
+    },
     None => false
+  };
+
+// Take out pairs first. Every backslash left in a group introduces an escape.
+fn decode_backslash_pairs(groups:Sequence<String>, start:Int64, end:Int64)->String =
+  if start >= end { "" } else {
+    if start + 1 == end {
+      match groups.at(start) {
+        Some(group) => {
+          let pieces = group.split("\\");
+          decode_name_escapes(pieces, 0, pieces.size())
+        },
+        None => ""
+      }
+    } else {
+      let middle = start + (end - start) / 2;
+      decode_backslash_pairs(groups, start, middle) + "\\" + decode_backslash_pairs(groups, middle, end)
+    }
+  };
+
+fn decode_name_escapes(pieces:Sequence<String>, start:Int64, end:Int64)->String =
+  if start >= end { "" } else {
+    if start + 1 == end {
+      match pieces.at(start) {
+        Some(piece) => if start == 0 { piece } else { unescape_name_piece(piece, 0) },
+        None => ""
+      }
+    } else {
+      let middle = start + (end - start) / 2;
+      decode_name_escapes(pieces, start, middle) + decode_name_escapes(pieces, middle, end)
+    }
+  };
+
+// This piece follows a single backslash. Splitting on the matching escape
+// letter removes its leading occurrence; join any subsequent occurrences back.
+fn unescape_name_piece(piece:String, i:Int64)->String {
+  let codes = Sequence(["b", "t", "n", "f", "r", "\"", "'"]);
+  let values = Sequence(["\b", "\t", "\n", "\f", "\r", "\"", "'"]);
+  match codes.at(i) {
+    Some(marker) => {
+      let parts = piece.split(marker);
+      if parts.size() > 1 && parts.first() == Some("") {
+        match values.at(i) {
+          Some(value) => value + join_name_parts(parts, 1, parts.size(), marker),
+          None => piece
+        }
+      } else { unescape_name_piece(piece, i + 1) }
+    },
+    None => "\\" + piece
+  }
+}
+
+fn join_name_parts(parts:Sequence<String>, start:Int64, end:Int64, separator:String)->String =
+  if start >= end { "" } else {
+    if start + 1 == end {
+      match parts.at(start) { Some(part) => part, None => "" }
+    } else {
+      let middle = start + (end - start) / 2;
+      join_name_parts(parts, start, middle, separator) + separator + join_name_parts(parts, middle, end, separator)
+    }
   };
 
 // An owning membership's element is its owned related element; any other

@@ -49,6 +49,7 @@ bind default k.OperatorExpression.operator = implied_operator;
 bind default k.Element.elementId = element_id;
 bind default k.Feature.direction = parameter_direction;
 bind default k.Feature.isEnd = end_feature;
+bind default k.Feature.isVariable = constant_variable;
 bind default k.Annotation.annotatedElement = owning_annotated;
 bind default k.Conjugation.conjugatedType = conjugated_type;
 bind default k.TypeFeaturing.featureOfType = featured_feature;
@@ -249,6 +250,14 @@ fn end_feature(f:k.Feature)->Sequence<Bool> =
   match container::<k.EndFeatureMembership>(f) {
     Some(_) => Sequence([true]),
     None => Sequence([false])
+  };
+
+// The Pilot's Feature post-processor makes constants variable. SysML
+// Usage has its own variability semantics and skips that post-processor.
+fn constant_variable(f:k.Feature)->Sequence<Bool> =
+  match f {
+    _: k.Usage => Sequence([false]),
+    _ => Sequence([f.isConstant])
   };
 
 // Implicit elements, as the Pilot adds them. A feature reference or
