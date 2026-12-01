@@ -12,6 +12,7 @@ production build or the normal test run needs it.
 | Download | `https://github.com/Systems-Modeling/SysML-v2-Pilot-Implementation/releases/download/2026-08/jupyter-sysml-kernel-0.62.0.zip` |
 | sha256 of the zip | `5a015ed3f2b3d2dae14e9c3fb9602d9e1fef5f9ce33cf396c422329405cc3cb2` |
 | Runtime | `sysml/jupyter-sysml-kernel-0.62.0-all.jar` from that zip (Pilot, EMF, Xtext and Gson in one jar) |
+| Xtext | `2.38.0` in the pinned Pilot build |
 | JDK | Temurin 21.0.6 |
 
 Downloads stay under `target/pilot-oracle/` (ignored by Git).
@@ -90,6 +91,86 @@ Run the fast inline fixtures (no JVM or Rust build required):
 ```sh
 python -B -m unittest discover -s tools/pilot-oracle -p "test_*.py"
 ```
+
+## Explicit cross-references
+
+[`reference-controls.json`](reference-controls.json) records the authored
+cross-reference occurrences and link targets in 69 isolated KerML and SysML
+inputs. Each occurrence records its containment path, assigned feature,
+converted spelling, source text, and UTF-16 span. Targets within the input use
+the same containment paths. The controls exercise forward references, missing
+and duplicate names, qualification, shadowing, imports, quoted Unicode names,
+quoted separators and escapes, inherited members hidden by explicit
+redefinition, and conjugated ports with tildes inside their names. Each input
+loads in a fresh resource set without the
+standard library.
+
+~~~sh
+python -B tools/pilot-oracle/verify_reference_controls.py \
+  --jdk /path/to/jdk-21 \
+  --jar target/pilot-oracle/kernel/sysml/jupyter-sysml-kernel-0.62.0-all.jar
+~~~
+
+`PilotReferenceOracle` also accepts a directory of authored inputs and writes
+one JSON observation per file. It finds references through the Xtext node model
+and asks the Pilot's lazy linking resource for each target. The model exporter
+described above records the wider graph after linking and validation.
+
+## Scalars constructed from source
+
+Pass `--construction` to `verify_reference_controls.py` to replay
+[`construction-controls.json`](construction-controls.json). The controls
+record selected scalar values on objects at named containment paths. They
+cover numeric boundaries and rounding, Boolean literals, operator precedence,
+escaped text, comment line endings, omitted and explicit enum values,
+KerML's variable flag on a constant feature, owning-membership names, and
+requirement IDs derived from declared short names. The requirement control
+covers both definitions and usages with and without a short name.
+The production-loader regression checks the completed Rust enum values and
+variable flag.
+
+With `--construction`, `PilotReferenceOracle` also emits
+`parserConstruction` from the generated parser and `construction` from the
+loaded resource. Pilot post-processors run during resource loading and can
+change values. For example, the generated parser retains the raw comment
+token while the resource stores the converted body.
+Both observations include the effective values returned by the Java model,
+including values supplied by its getters. The `setAttributes` field records
+which attributes EMF reports as set.
+
+Controls `239.kerml` and `240.sysml` compare names on an owning membership and
+an explicit alias. The owning membership's two name attributes stay unset
+while its getters expose the owned member's names. The alias reports both
+name attributes as assigned. The verifier checks assignment state at both
+stages for these controls.
+
+Controls `241.sysml` and `243.kerml` check `isEnd` and `isComposite` before and
+after resource post-processing. They include connector ends, directed and
+referential usages, nested ports, and explicitly composite KerML features.
+The native completion regression reads those fields at the recorded
+containment paths through the language host.
+
+`PilotReferenceOracle <input directory> --construction --resolve` resolves
+the input resource before collecting its construction projection. This
+records objects added by reference resolution as well as those present
+immediately after resource parsing. Add `--library <directory>` to preload
+KerML and SysML sources from that directory. This option also enables
+resolution and unloads each example before loading the next.
+
+Pass `--validate` to run the language resource validator after resolution
+and before taking the construction snapshot. The `validationIssues` array
+records the validator's diagnostics separately from resource errors.
+
+With `--target-addresses`, the oracle emits a parallel `referenceTargets`
+array. A target address describes the resource relative to the supplied
+library directory or the current input file, its projected containment path,
+and its class. An entry is null when the target has no address in that
+projection.
+
+To observe references authored within the library, pass the same directory as
+the input and `--library` with `--target-addresses`. The oracle walks the library
+recursively and uses library-relative resource paths for both source and
+target addresses, including links within the same library resource.
 
 ## BSL diagnostics measurement (2026-11-06)
 

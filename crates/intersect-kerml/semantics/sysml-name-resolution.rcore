@@ -14,16 +14,39 @@ bind scope k.ConjugatedPortTyping.conjugatedPortDefinition = conjugated_port_def
 // The spelling keeps any space after `~` (`port p : ~ FuelPort`), which is
 // not part of the name.
 fn conjugated_port_definition(r:k.ConjugatedPortTyping, name:String)->Sequence<k.ConjugatedPortDefinition> =
-  match name.split("~").at(1) {
-    Some(original) => resolution.resolve(r, trim_leading(original))
+  match original_port_name(name) {
+    Some(original) => resolution.resolve(r, original)
       .flatMap(|m| resolution.elements_of(m).selectByKind::<k.PortDefinition>())
       .flatMap(|p| contents::<k.OwningMembership>(p).flatMap(|o| contents::<k.ConjugatedPortDefinition>(o))),
     None => []
   };
 
+// Only the prefix before the first quote can contain the marker. Keep the
+// quoted suffix together even when it contains many tildes.
+fn original_port_name(name:String)->Option<String> {
+  let quotes = name.split("'");
+  match quotes.first() {
+    Some(prefix) => {
+      let marker = prefix.split("~");
+      if marker.first() == Some("") && marker.size() == 2 {
+        match marker.at(1) {
+          Some(rest) => {
+            let head = trim_leading(rest);
+            Some(if quotes.size() == 1 { head } else {
+              head + "'" + join_parts(quotes, 1, quotes.size(), "'")
+            })
+          },
+          None => None
+        }
+      } else { None }
+    },
+    None => None
+  }
+}
+
 fn trim_leading(s:String)->String {
   let parts = s.split(" ");
-  join_from(parts, first_nonempty(parts, 0))
+  join_parts(parts, first_nonempty(parts, 0), parts.size(), " ")
 }
 
 fn first_nonempty(parts:Sequence<String>, i:Int64)->Int64 =
@@ -32,11 +55,12 @@ fn first_nonempty(parts:Sequence<String>, i:Int64)->Int64 =
     None => i
   };
 
-fn join_from(parts:Sequence<String>, i:Int64)->String =
-  match parts.at(i) {
-    Some(p) => match parts.at(i + 1) {
-      Some(_) => p + " " + join_from(parts, i + 1),
-      None => p
-    },
-    None => ""
+fn join_parts(parts:Sequence<String>, start:Int64, end:Int64, separator:String)->String =
+  if start >= end { "" } else {
+    if start + 1 == end {
+      match parts.at(start) { Some(part) => part, None => "" }
+    } else {
+      let middle = start + (end - start) / 2;
+      join_parts(parts, start, middle, separator) + separator + join_parts(parts, middle, end, separator)
+    }
   };

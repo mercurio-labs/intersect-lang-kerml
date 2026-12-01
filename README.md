@@ -40,6 +40,13 @@ editor and component APIs. The committed manifests and locks select the same
 runtime identities across the adapters and standalone consumers. A fresh
 development checkout needs Git access to those revisions and crates.io.
 
+`completed_reference_scope::CompletedReferenceScope` prepares the scope for a
+fresh `Redefinition.redefinedFeature` lookup on a completed model. Bind it to
+the model's metamodel and use the returned resolver with a frozen read view.
+Initial links still use the ordinary language-pack scopes. The two scopes
+share the same name-resolution source, with an explicit completed-model
+policy for redundant implicit binary generals.
+
 ## Rust API reference
 
 Build the reference from the root of this checkout. Rustdoc generates searchable

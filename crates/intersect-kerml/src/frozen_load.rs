@@ -24,7 +24,7 @@ use crate::text_capability::{
     KerMLNonuniqueCapability, PinnedTextCapability, kerml_capability, kerml_string_rules,
     nonunique_draft_capability, sysml_capability, sysml_setting_providers,
 };
-use intersect_model::core::frozen::ClassId;
+use intersect_load::{FrozenOccurrence, FrozenOccurrenceLinker};
 use intersect_model::core::frozen::FeatureId;
 use intersect_model::core::frozen::FrozenError;
 use intersect_model::core::frozen::FrozenStore;
@@ -32,6 +32,9 @@ use intersect_model::core::frozen::LinkView;
 use intersect_model::core::frozen::Metamodel;
 use intersect_model::core::frozen::ObjId;
 use intersect_model::core::frozen::Violation;
+use intersect_model::core::frozen::{
+    ClassId, Defaults, Diagnostics, LinkOccurrence, LinkedModel, ModelBuilder, Resolver,
+};
 use intersect_model::core::model::Model;
 use intersect_model::core::query::QueryBudget;
 use intersect_model::core::storage;
@@ -194,9 +197,108 @@ impl KerMLBindings {
 
 // Compatibility exports: one language-neutral loader and diagnostic implementation.
 use intersect_load::violation_object;
-pub use intersect_load::{
-    FrozenLoad, LoadDiagnostic, LoadPhase, check, load_frozen, violation_code,
-};
+pub use intersect_load::{FrozenLoad, LoadDiagnostic, LoadPhase, check, violation_code};
+
+/// Load through the common pipeline with KerML's ordered name scopes.
+pub fn load_frozen(
+    store: FrozenStore,
+    sources: &[Source],
+    parse: impl FnMut(&Source, &mut FrozenStore) -> Result<(StoredEvaluation, usize, usize), String>,
+    resolvers: &RcoreScopes<'_>,
+    observe: &dyn Fn(&'static str),
+) -> Result<FrozenLoad, String> {
+    // Subitem lookup reads composition before linking. Its default depends
+    // only on attributes and ownership already populated by the parser.
+    let defaults = resolvers
+        .features()
+        .into_iter()
+        .filter(|feature| store.metamodel().feature_name(*feature) == "isComposite")
+        .collect();
+    let policy = KerMLScopePolicy {
+        resolvers,
+        defaults,
+    };
+    intersect_load::load_frozen_with_occurrences(store, sources, parse, resolvers, observe, &policy)
+}
+
+struct KerMLScopePolicy<'a, 'bindings> {
+    resolvers: &'a RcoreScopes<'bindings>,
+    defaults: Vec<FeatureId>,
+}
+
+struct PositionedResolver<'a>(
+    &'a dyn Fn(FrozenOccurrence<'_, '_>) -> Result<Option<ObjId>, FrozenError>,
+);
+
+impl Resolver for PositionedResolver<'_> {
+    fn resolve(
+        &self,
+        view: &LinkView<'_>,
+        owner: ObjId,
+        feature: FeatureId,
+        spelling: &str,
+    ) -> Result<Option<ObjId>, FrozenError> {
+        (self.0)(FrozenOccurrence {
+            view,
+            owner,
+            feature,
+            spelling,
+            index: None,
+        })
+    }
+
+    fn resolve_occurrence(
+        &self,
+        occurrence: LinkOccurrence<'_, '_>,
+    ) -> Result<Option<ObjId>, FrozenError> {
+        (self.0)(FrozenOccurrence {
+            view: occurrence.view(),
+            owner: occurrence.owner,
+            feature: occurrence.feature,
+            spelling: occurrence.spelling,
+            index: occurrence.index()?,
+        })
+    }
+}
+
+impl FrozenOccurrenceLinker for KerMLScopePolicy<'_, '_> {
+    fn pre_link_defaults(&self) -> &[FeatureId] {
+        &self.defaults
+    }
+
+    fn link(
+        &self,
+        builder: ModelBuilder,
+        resolve: &dyn Fn(FrozenOccurrence<'_, '_>) -> Result<Option<ObjId>, FrozenError>,
+    ) -> Result<LinkedModel, Diagnostics> {
+        builder.link(&PositionedResolver(resolve))
+    }
+
+    fn candidates(
+        &self,
+        occurrence: &FrozenOccurrence<'_, '_>,
+        reference: Option<&intersect_text::UnresolvedReference>,
+    ) -> Result<Vec<ObjId>, FrozenError> {
+        if let Some(reference) = reference {
+            if let Some(error) = &reference.conversion_error {
+                return Err(FrozenError::Scope(error.clone()));
+            }
+            if reference.exact_spelling.is_some() {
+                return Err(FrozenError::Scope(
+                    "KerML name scopes require a scalar spelling".into(),
+                ));
+            }
+        }
+        let mut candidates = self.resolvers.candidates(
+            occurrence.view,
+            occurrence.owner,
+            occurrence.feature,
+            occurrence.spelling,
+        )?;
+        candidates.truncate(1);
+        Ok(candidates)
+    }
+}
 
 /// Choices of one load.
 #[derive(Clone, Debug)]
@@ -246,7 +348,7 @@ pub struct KerMLLoad {
     pub diagnostics: Vec<LoadDiagnostic>,
     /// Cross references the linker asked the Rcore scopes to resolve.
     pub references: usize,
-    /// Of those, the ones that resolved to exactly one element.
+    /// Of those, the ones that selected a target.
     pub resolved: usize,
 }
 
@@ -285,7 +387,8 @@ pub fn construct<C: DraftCapability>(
 /// Load KerML `sources` with the prepared KerML owner (`definition` and its
 /// `contracts`, for example from `NativeKerMLSession::with_definition`):
 /// parse, link with `bindings`, complete implicit elements and defaults, and
-/// validate. Parse diagnostics do not stop the load; a failing link,
+/// validate. Links select the first target returned by the language scope,
+/// in scope order. Parse diagnostics do not stop the load; a failing link,
 /// completion or validation does. `Err` is reserved for setup failures (an
 /// unsupported definition or bindings that do not fit its metamodel).
 pub fn load_kerml(
@@ -344,30 +447,24 @@ pub fn load_kerml(
         let found = resolvers.candidates(view, owner, feature, spelling);
         let mut counts = counts.borrow_mut();
         counts.0 += 1;
-        let unique = match &found {
-            Ok(candidates) if candidates.len() == 1 => candidates.first().copied(),
-            _ => None,
-        };
-        if unique.is_some() {
+        let target = found
+            .as_ref()
+            .ok()
+            .and_then(|candidates| candidates.first().copied());
+        if target.is_some() {
             counts.1 += 1;
         } else {
             let owner = view.identity(owner).unwrap_or("");
             let feature = metamodel.feature_name(feature);
             let message = match &found {
-                Ok(candidates) if candidates.is_empty() => {
-                    format!("{owner}.{feature}: no element named '{spelling}'")
-                }
-                Ok(candidates) => format!(
-                    "{owner}.{feature}: '{spelling}' is ambiguous ({} candidates)",
-                    candidates.len()
-                ),
+                Ok(_) => format!("{owner}.{feature}: no element named '{spelling}'"),
                 Err(error) => format!("{owner}.{feature}: '{spelling}': {error}"),
             };
             outcomes
                 .borrow_mut()
                 .push(locate(LoadPhase::Link, Some(owner), message));
         }
-        Ok(unique)
+        Ok(target)
     };
     let builder = store.into_builder().map_err(|error| error.to_string())?;
     let linked = builder.link(&resolve);

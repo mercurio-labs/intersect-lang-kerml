@@ -1,0 +1,9 @@
+rcore 1;
+package intersect.kerml.completedReferenceScope version "1";
+import model "https://www.omg.org/spec/SysML/20250201" as k;
+import package intersect.kerml.nameResolution version "1" as resolution;
+
+bind scope k.Redefinition.redefinedFeature = lookup;
+
+fn lookup(r:k.Redefinition, spelling:String)->Sequence<k.Feature> =
+  resolution.completed_redefined_feature(r, spelling);

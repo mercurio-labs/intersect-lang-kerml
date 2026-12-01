@@ -1,0 +1,7 @@
+rcore 1;
+package intersect.sysml.usageVariability version "1";
+import model "https://www.omg.org/spec/SysML/20250201" as k;
+import package intersect.sysml.construction version "1" as construction;
+
+derive k.Usage.mayTimeVary(self) -> Bool = may_time_vary(self);
+fn may_time_vary(self:k.Usage)->Bool = construction.usage_variability(self);

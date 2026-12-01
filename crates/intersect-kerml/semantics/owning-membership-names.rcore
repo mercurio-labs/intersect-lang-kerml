@@ -1,0 +1,18 @@
+rcore 1;
+package intersect.kerml.owningMembershipNames version "1";
+import model "https://www.omg.org/spec/SysML/20250201" as k;
+import package intersect.kerml.validation version "1" as names;
+
+derive k.OwningMembership.ownedMemberName(self) -> Option<String> = member_name(self);
+fn member_name(self:k.OwningMembership)->Option<String> =
+  match contents::<k.Element>(self).first() {
+    Some(member) => names.effective_name(member),
+    None => None
+  };
+
+derive k.OwningMembership.ownedMemberShortName(self) -> Option<String> = member_short_name(self);
+fn member_short_name(self:k.OwningMembership)->Option<String> =
+  match contents::<k.Element>(self).first() {
+    Some(member) => names.effective_short_name(member),
+    None => None
+  };
