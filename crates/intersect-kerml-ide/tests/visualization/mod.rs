@@ -561,3 +561,50 @@ fn lunar_rover_scenes_fit_the_registered_budget() -> Result<(), String> {
 }
 
 mod rendering;
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn requirements_table_shows_each_requirement_short_name() -> Result<(), String> {
+    let path = std::env::var("INTERSECT_IDE_TEST_PACK").map_err(|e| e.to_string())?;
+    let mut host = Host::default();
+    host.load_pack_for_analysis(std::fs::read(path).map_err(|e| e.to_string())?)?;
+    let text = "package RequirementsShowcase {\n    private import StandardViewDefinitions::GridView;\n    requirement <R1> brakingDistance;\n    requirement <R2> steeringResponse;\n    requirement <R3> spareWheel;\n    view requirements : GridView {\n        expose steeringResponse;\n        expose brakingDistance;\n    }\n}\n";
+    let analysis = request(
+        &mut host,
+        "workspace/analyze",
+        json!({"revision":1,"sources":[{"uri":"file:///requirements.sysml","text":text}]}),
+    )?;
+    assert_eq!(analysis["clean"], true, "{analysis}");
+    let view = host
+        .view_catalog(1)?
+        .views
+        .into_iter()
+        .find(|v| v.name == "requirements")
+        .ok_or("Missing requirements view")?;
+    let response = request(
+        &mut host,
+        "views/scene",
+        json!({"revision":1,"viewKey":view.key}),
+    )?;
+    let grid = &response["scene"]["grid"];
+    let labels: Vec<_> = grid["rows"]
+        .as_array()
+        .ok_or("Missing grid rows")?
+        .iter()
+        .map(|row| row["label"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(labels, ["brakingDistance", "steeringResponse"]);
+    let identifiers: Vec<_> = grid["cells"]
+        .as_array()
+        .ok_or("Missing grid cells")?
+        .iter()
+        .map(|cell| {
+            cell["value"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(identifiers, ["R1", "R2"], "{grid}");
+    Ok(())
+}
