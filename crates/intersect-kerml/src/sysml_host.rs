@@ -227,7 +227,7 @@ impl SysmlHost<'_> {
     }
     /// The whole library in parse order (KerML, then SysML) from an empty
     /// store, with `parse` (so a host can time each source); an error unless
-    /// every phase passed and every reference resolved uniquely.
+    /// every phase passed and every reference resolved.
     pub fn parse_library_with(
         &self,
         sources: &[LibrarySource],

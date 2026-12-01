@@ -318,9 +318,8 @@ impl intersect_text::draft::StringRuleConversion for KerMLStringRules<'_> {
         self.0.convert(grammar, rule, spelling, budget)
     }
     /// A `REGULAR_COMMENT` (`/* ... */`) becomes its body as the Pilot stores
-    /// it: without the delimiters, with LF line ends, without a leading blank
-    /// line, without the first line's leading whitespace, and without each
-    /// later line's indentation and leading `*`.
+    /// it: strip the delimiters and leading ASCII whitespace, normalize CRLF,
+    /// and remove the indentation and a leading `*` from multiline bodies.
     ///
     /// A `STRING_VALUE` (`"..."`: a string literal's value, a comment's
     /// `locale`, a textual representation's `language`) loses its quotes and
@@ -380,30 +379,49 @@ fn unescape_string(text: &str) -> String {
 
 fn comment_body(text: &str) -> String {
     let inner = text.strip_prefix("/*").unwrap_or(text);
+    let inner = inner.trim_start_matches(comment_whitespace);
     let inner = inner.strip_suffix("*/").unwrap_or(inner);
-    let normalized = inner.replace("\r\n", "\n").replace('\r', "\n");
-    let mut lines: Vec<String> = Vec::new();
-    for (index, line) in normalized.split('\n').enumerate() {
-        if index == 0 {
-            lines.push(line.trim_start().to_owned());
-            continue;
-        }
-        let line = line.trim_start();
-        let line = match line.strip_prefix('*') {
-            Some(rest) => rest.strip_prefix(' ').unwrap_or(rest),
-            None => line,
-        };
-        lines.push(line.to_owned());
+    let normalized = inner.replace("\r\n", "\n");
+    // The Pilot's line split drops trailing empty lines. The remaining
+    // single-line form keeps a leading star, even when authored on its own line.
+    let body = normalized.trim_end_matches('\n');
+    if !body.contains('\n') {
+        return body.to_owned();
     }
-    if lines.first().is_some_and(|first| first.trim().is_empty()) && lines.len() > 1 {
-        lines.remove(0);
-    }
-    lines.join("\n")
+    body.split('\n')
+        .map(|line| {
+            let line = line.trim_start_matches(comment_whitespace);
+            match line.strip_prefix('*') {
+                Some(rest) => rest.strip_prefix(' ').unwrap_or(rest),
+                None => line,
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn comment_whitespace(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\u{000b}' | '\u{000c}' | '\r')
 }
 
 #[cfg(test)]
 mod tests {
-    use super::unescape_string;
+    use super::{comment_body, unescape_string};
+
+    #[test]
+    fn comment_bodies_match_pilot_line_and_whitespace_rules() {
+        for (source, value) in [
+            ("/** note */", "* note "),
+            ("/** title\n   * second */", "title\nsecond "),
+            ("/*\n\n   * start\n   * next\n\n*/", "start\nnext"),
+            ("/*\r\n   * keep\r\n   * LF\r\n*/", "keep\nLF"),
+            ("/* A\rB */", "A\rB "),
+            ("/*\u{00a0}keep */", "\u{00a0}keep "),
+            ("/*\n *\tkeep tab\n*/", "*\tkeep tab"),
+        ] {
+            assert_eq!(comment_body(source), value, "{source:?}");
+        }
+    }
 
     #[test]
     fn string_values_lose_quotes_and_escapes_as_in_the_pilot() {

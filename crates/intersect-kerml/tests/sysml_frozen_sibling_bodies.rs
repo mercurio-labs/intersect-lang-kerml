@@ -23,6 +23,10 @@ use std::{rc::Rc, sync::Arc};
 #[path = "../examples/support/kerml_scopes.rs"]
 mod kerml_scopes;
 
+#[allow(dead_code)]
+#[path = "../examples/support/sysml_scopes.rs"]
+mod sysml_scopes;
+
 const CORPUS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../fixtures/native-pilot/v1/sources/"
@@ -83,6 +87,260 @@ fn read(path: &str) -> Result<Source, String> {
         text: std::fs::read_to_string(format!("{CORPUS}{path}"))
             .map_err(|error| format!("{path}: {error}"))?,
     })
+}
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn pilot_completion_and_reference_links_match_java() -> Result<(), String> {
+    use intersect_kerml::{
+        kerml_bindings,
+        language_pack::{BindingCompile, BindingRecipe},
+        sysml_bindings,
+        sysml_host::{SysmlBindings, with_sysml_host},
+    };
+    use intersect_model::definitions::enums::EnumValue;
+    use intersect_text::grammar::RuntimePredictionMemoMode;
+    use serde_json::Value;
+
+    let mut request = BindingCompile::new(BindingRecipe::SysML)?;
+    request.jobs.retain(|job| {
+        matches!(
+            job.source.uri.as_str(),
+            kerml_bindings::CONSTRUCTION_URI
+                | kerml_bindings::RESOLUTION_URI
+                | sysml_bindings::SYSML_CONSTRUCTION_URI
+                | sysml_bindings::SYSML_RESOLUTION_URI
+        )
+    });
+    assert_eq!(request.jobs.len(), 4);
+    let scopes = sysml_scopes::compile_requests(std::slice::from_ref(&request))?
+        .pop()
+        .ok_or("Missing construction bindings")?;
+    let definitions = DEFINITIONS
+        .iter()
+        .map(|path| read(path))
+        .collect::<Result<Vec<_>, _>>()?;
+    let preparation = InvocationContext::new(Rc::new(Observer));
+    let session = NativePilotSession::prepare(&definitions, &preparation)?;
+    let controls: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../tools/pilot-oracle/construction-controls.json"
+    ))
+    .map_err(|error| error.to_string())?;
+    let cases = ["215.sysml", "216.kerml", "241.sysml", "243.kerml"];
+
+    with_sysml_host(
+        &session,
+        &preparation,
+        SysmlBindings {
+            bundle: &request.bundle,
+            scopes: &scopes,
+            identity: &sysml_bindings::compiler_identity(),
+        },
+        RuntimePredictionMemoMode::On,
+        |host| {
+            let schema = host.metamodel().schema();
+            for file in cases {
+                let case = controls
+                    .iter()
+                    .find(|row| row["file"] == file)
+                    .ok_or_else(|| format!("Missing Pilot control {file}"))?;
+                let source = Source {
+                    uri: format!("memory:///{file}"),
+                    text: case["source"].as_str().ok_or("Missing source")?.into(),
+                };
+                let load = host.load_sources(
+                    FrozenStore::new(Arc::clone(host.metamodel())),
+                    &[source],
+                    &|_| {},
+                )?;
+                assert!(load.is_clean(), "{file}: {:?}", load.diagnostics);
+                let model = load
+                    .model
+                    .ok_or("Missing completed model")?
+                    .to_model()
+                    .map_err(|error| error.to_string())?;
+                for expected in case["objects"].as_array().ok_or("Missing objects")? {
+                    let attributes = expected["construction"]
+                        .as_object()
+                        .ok_or("Missing attributes")?;
+                    let path = expected["path"]
+                        .as_str()
+                        .ok_or("Missing containment path")?;
+                    let object = object_at_path(&model, path)?;
+                    assert_eq!(
+                        Some(object.class.as_str()),
+                        expected["kind"].as_str(),
+                        "{file} {path}"
+                    );
+                    for (field, value) in attributes {
+                        let actual = object
+                            .values
+                            .get(field)
+                            .ok_or_else(|| format!("Missing field {}.{field}", object.class))?;
+                        let actual = if actual["kind"] == "enum" {
+                            let EnumValue::Enum {
+                                enumeration,
+                                literal,
+                            } = serde_json::from_value(actual.clone())
+                                .map_err(|error| error.to_string())?;
+                            let literal = schema
+                                .enumerations
+                                .values()
+                                .find(|candidate| candidate.declaration() == &enumeration)
+                                .and_then(|candidate| candidate.by_id(&literal))
+                                .ok_or("Missing enum literal")?;
+                            Value::String(literal.spelling().into())
+                        } else {
+                            actual.clone()
+                        };
+                        assert_eq!(&actual, value, "{file} {}.{field}", object.id);
+                    }
+                }
+            }
+            check_reference_links(host)
+        },
+    )
+}
+
+fn check_reference_links(host: &intersect_kerml::sysml_host::SysmlHost<'_>) -> Result<(), String> {
+    use intersect_kerml::frozen_load::LoadPhase;
+    use serde_json::Value;
+    let controls: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../tools/pilot-oracle/reference-controls.json"
+    ))
+    .map_err(|error| error.to_string())?;
+    for file in [
+        "217.sysml",
+        "218.sysml",
+        "219.sysml",
+        "220.sysml",
+        "221.kerml",
+        "222.kerml",
+        "223.sysml",
+        "225.sysml",
+        "226.kerml",
+        "227.kerml",
+        "228.kerml",
+        "229.kerml",
+        "230.kerml",
+        "231.kerml",
+        "232.kerml",
+        "233.sysml",
+        "234.kerml",
+        "235.kerml",
+        "236.sysml",
+        "237.sysml",
+    ] {
+        let case = controls
+            .iter()
+            .find(|row| row["file"] == file)
+            .ok_or_else(|| format!("Missing Pilot control {file}"))?;
+        let source = Source {
+            uri: format!("memory:///{file}"),
+            text: case["source"].as_str().ok_or("Missing source")?.into(),
+        };
+        let load = host.load_sources(
+            FrozenStore::new(Arc::clone(host.metamodel())),
+            &[source],
+            &|_| {},
+        )?;
+        let references = case["references"].as_array().ok_or("Missing references")?;
+        let missing: Vec<_> = references
+            .iter()
+            .filter(|reference| reference["targetPath"].is_null())
+            .collect();
+        assert_eq!(load.references, references.len(), "{file}");
+        assert_eq!(
+            load.resolved,
+            references.len() - missing.len(),
+            "{file}: {:?}",
+            load.diagnostics
+        );
+        if !missing.is_empty() {
+            assert!(load.model.is_none(), "{file}");
+            let unresolved: Vec<_> = load
+                .diagnostics
+                .iter()
+                .filter(|row| row.code.as_deref() == Some("Unresolved"))
+                .collect();
+            assert_eq!(unresolved.len(), missing.len(), "{file}");
+            assert!(
+                load.diagnostics
+                    .iter()
+                    .all(|row| row.phase == LoadPhase::Link
+                        && (row.code.as_deref() == Some("Unresolved") || row.code.is_none())),
+                "{file}: {:?}",
+                load.diagnostics
+            );
+            for reference in missing {
+                let spelling = reference["spelling"].as_str().ok_or("Missing spelling")?;
+                let feature = reference["feature"].as_str().ok_or("Missing feature")?;
+                let message = format!(".{feature}: no element named '{spelling}'");
+                assert!(
+                    load.diagnostics
+                        .iter()
+                        .any(|row| row.message.ends_with(&message)),
+                    "{file}: {:?}",
+                    load.diagnostics
+                );
+            }
+            continue;
+        }
+        assert!(load.is_clean(), "{file}: {:?}", load.diagnostics);
+        let model = load
+            .model
+            .ok_or("Missing completed model")?
+            .to_model()
+            .map_err(|error| error.to_string())?;
+        for reference in references {
+            let owner =
+                object_at_path(&model, reference["owner"].as_str().ok_or("Missing owner")?)?;
+            let target = object_at_path(
+                &model,
+                reference["targetPath"].as_str().ok_or("Missing target")?,
+            )?;
+            let feature = reference["feature"].as_str().ok_or("Missing feature")?;
+            assert_eq!(
+                owner.values.get(feature).and_then(Value::as_str),
+                Some(target.id.as_str()),
+                "{file}"
+            );
+            assert_eq!(
+                Some(target.class.as_str()),
+                reference["targetClass"].as_str(),
+                "{file}"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn object_at_path<'a>(
+    model: &'a intersect_model::core::model::Model,
+    path: &str,
+) -> Result<&'a intersect_model::core::model::Element, String> {
+    let mut object = model.elements.first().ok_or("Missing root")?;
+    let mut parts = path.split('/');
+    if parts.next() != Some("$") {
+        return Err(format!("Invalid Pilot path {path}"));
+    }
+    while let Some(field) = parts.next() {
+        let index: usize = parts
+            .next()
+            .and_then(|index| index.parse().ok())
+            .ok_or_else(|| format!("Missing containment index in {path}"))?;
+        let id = object.values[field]
+            .as_array()
+            .and_then(|children| children.get(index))
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("Missing {field}[{index}] in {path}"))?;
+        object = model
+            .elements
+            .iter()
+            .find(|element| element.id == id)
+            .ok_or_else(|| format!("Missing containment object in {path}"))?;
+    }
+    Ok(object)
 }
 
 #[test]

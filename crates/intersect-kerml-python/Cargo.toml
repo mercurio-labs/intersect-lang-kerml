@@ -23,6 +23,6 @@ debug = 0
 
 # Development source overrides for unreleased shared editor APIs. See docs/editor-services.md.
 [patch.crates-io]
-intersect-model = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "11c33990a50cb4074d4f97619687a6b33358e560" }
-intersect-build-support = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "11c33990a50cb4074d4f97619687a6b33358e560" }
-intersect-text = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "69e2303c7f3ce57c189ea2d8856f54ade1cab0be" }
+intersect-model = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "ade72166fe14c5874d4730fe1ec726c5be4bd3a0" }
+intersect-build-support = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "ade72166fe14c5874d4730fe1ec726c5be4bd3a0" }
+intersect-text = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "c5b619e66a6006f7f0c98df90825f3b99e8a5bfd" }
