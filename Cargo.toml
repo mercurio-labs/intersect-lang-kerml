@@ -12,19 +12,19 @@ repository = "https://github.com/mercurio-labs/intersect-lang-kerml"
 publish = false
 
 [workspace.dependencies]
-intersect-load = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "c5b619e66a6006f7f0c98df90825f3b99e8a5bfd" }
+intersect-load = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "afc71b827a924ba3211e09f630740b8c2c42b2eb" }
 # Shared scene contracts and host adapters for the M14 SDK preview.
-intersect-views = { git = "https://github.com/mercurio-labs/intersect-views.git", rev = "5502228656d3792e6bb7caf35a4dfc551e6770fd" }
-intersect-view-host = { git = "https://github.com/mercurio-labs/intersect-views.git", rev = "5502228656d3792e6bb7caf35a4dfc551e6770fd" }
+intersect-views = { git = "https://github.com/mercurio-labs/intersect-views.git", rev = "ed5c27b53c9336095bb14e59a8a39bb76da48d82" }
+intersect-view-host = { git = "https://github.com/mercurio-labs/intersect-views.git", rev = "ed5c27b53c9336095bb14e59a8a39bb76da48d82" }
 intersect-kerml = { path = "crates/intersect-kerml" }
 intersect-kpar = { path = "crates/intersect-kpar" }
 intersect-build-support = "=0.1.0-alpha.2"
 # Exact registry versions keep runtime types shared with their host adapters.
 intersect-model = "=0.1.0-alpha.2"
 intersect-text = "=0.1.0-alpha.2"
-intersect-web = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "c5b619e66a6006f7f0c98df90825f3b99e8a5bfd", default-features = false }
-intersect-project-host = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "ade72166fe14c5874d4730fe1ec726c5be4bd3a0" }
-intersect-run-catalog = { git = "https://github.com/mercurio-labs/intersect-run.git", rev = "236ceeeefe39008573818f0141b8f3c7011b3f67" }
+intersect-web = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "afc71b827a924ba3211e09f630740b8c2c42b2eb", default-features = false }
+intersect-project-host = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958" }
+intersect-run-catalog = { git = "https://github.com/mercurio-labs/intersect-run.git", rev = "80ca698c01c80ad545d0f8f3b63715fabe06c99a" }
 serde = { version = "1.0.228", features = ["derive", "rc"] }
 serde_json = { version = "1.0.149", features = ["raw_value"] }
 quick-xml = "0.41.0"
@@ -45,6 +45,6 @@ opt-level = 3
 
 # Development source overrides for unreleased shared editor APIs. See docs/editor-services.md.
 [patch.crates-io]
-intersect-model = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "ade72166fe14c5874d4730fe1ec726c5be4bd3a0" }
-intersect-build-support = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "ade72166fe14c5874d4730fe1ec726c5be4bd3a0" }
-intersect-text = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "c5b619e66a6006f7f0c98df90825f3b99e8a5bfd" }
+intersect-model = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958" }
+intersect-build-support = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958" }
+intersect-text = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "afc71b827a924ba3211e09f630740b8c2c42b2eb" }
