@@ -172,7 +172,7 @@ dependencies = [
 [[package]]
 name = "intersect-build-support"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958#9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958"
+source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=af195f7bba96861a77e7b0ab6c6fda848db1f853#af195f7bba96861a77e7b0ab6c6fda848db1f853"
 dependencies = [
  "serde_json",
  "sha2",
@@ -283,7 +283,7 @@ dependencies = [
 [[package]]
 name = "intersect-library"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=afc71b827a924ba3211e09f630740b8c2c42b2eb#afc71b827a924ba3211e09f630740b8c2c42b2eb"
+source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=a5ceada2c3d378c765a6fd0cbbad6eb572cb3977#a5ceada2c3d378c765a6fd0cbbad6eb572cb3977"
 dependencies = [
  "intersect-model",
  "intersect-text",
@@ -294,7 +294,7 @@ dependencies = [
 [[package]]
 name = "intersect-load"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=afc71b827a924ba3211e09f630740b8c2c42b2eb#afc71b827a924ba3211e09f630740b8c2c42b2eb"
+source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=a5ceada2c3d378c765a6fd0cbbad6eb572cb3977#a5ceada2c3d378c765a6fd0cbbad6eb572cb3977"
 dependencies = [
  "intersect-build-support",
  "intersect-model",
@@ -305,7 +305,7 @@ dependencies = [
 [[package]]
 name = "intersect-model"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958#9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958"
+source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=af195f7bba96861a77e7b0ab6c6fda848db1f853#af195f7bba96861a77e7b0ab6c6fda848db1f853"
 dependencies = [
  "intersect-build-support",
  "iri-string",
@@ -324,7 +324,7 @@ dependencies = [
 [[package]]
 name = "intersect-model-example-support"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958#9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958"
+source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=af195f7bba96861a77e7b0ab6c6fda848db1f853#af195f7bba96861a77e7b0ab6c6fda848db1f853"
 dependencies = [
  "intersect-model",
  "serde_json",
@@ -333,7 +333,7 @@ dependencies = [
 [[package]]
 name = "intersect-project-host"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958#9d56cd6ed4a7c1b3ef8e48e50b720a78e5105958"
+source = "git+https://github.com/mercurio-labs/intersect-model.git?rev=af195f7bba96861a77e7b0ab6c6fda848db1f853#af195f7bba96861a77e7b0ab6c6fda848db1f853"
 dependencies = [
  "intersect-model",
 ]
@@ -357,7 +357,7 @@ source = "git+https://github.com/mercurio-labs/intersect-run.git?rev=80ca698c01c
 [[package]]
 name = "intersect-text"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=afc71b827a924ba3211e09f630740b8c2c42b2eb#afc71b827a924ba3211e09f630740b8c2c42b2eb"
+source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=a5ceada2c3d378c765a6fd0cbbad6eb572cb3977#a5ceada2c3d378c765a6fd0cbbad6eb572cb3977"
 dependencies = [
  "intersect-build-support",
  "intersect-model",
@@ -370,7 +370,7 @@ dependencies = [
 [[package]]
 name = "intersect-view-engine"
 version = "0.0.0"
-source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ed5c27b53c9336095bb14e59a8a39bb76da48d82#ed5c27b53c9336095bb14e59a8a39bb76da48d82"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ea5609b6b2644195b2045e287d2b437535e84eea#ea5609b6b2644195b2045e287d2b437535e84eea"
 dependencies = [
  "intersect-views",
  "serde_json",
@@ -380,7 +380,7 @@ dependencies = [
 [[package]]
 name = "intersect-view-host"
 version = "0.0.0"
-source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ed5c27b53c9336095bb14e59a8a39bb76da48d82#ed5c27b53c9336095bb14e59a8a39bb76da48d82"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ea5609b6b2644195b2045e287d2b437535e84eea#ea5609b6b2644195b2045e287d2b437535e84eea"
 dependencies = [
  "intersect-build-support",
  "intersect-load",
@@ -397,7 +397,7 @@ dependencies = [
 [[package]]
 name = "intersect-views"
 version = "0.0.0"
-source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ed5c27b53c9336095bb14e59a8a39bb76da48d82#ed5c27b53c9336095bb14e59a8a39bb76da48d82"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ea5609b6b2644195b2045e287d2b437535e84eea#ea5609b6b2644195b2045e287d2b437535e84eea"
 dependencies = [
  "serde",
  "serde_json",
@@ -406,7 +406,7 @@ dependencies = [
 [[package]]
 name = "intersect-web"
 version = "0.1.0-alpha.2"
-source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=afc71b827a924ba3211e09f630740b8c2c42b2eb#afc71b827a924ba3211e09f630740b8c2c42b2eb"
+source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=a5ceada2c3d378c765a6fd0cbbad6eb572cb3977#a5ceada2c3d378c765a6fd0cbbad6eb572cb3977"
 dependencies = [
  "intersect-library",
  "intersect-model",
