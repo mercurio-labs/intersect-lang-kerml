@@ -12,22 +12,22 @@ exports it. Commands run from the repository root.
 
 ```sh
 cargo build --release -p intersect-cli
-cargo build --release -p intersect-kerml --example sysml_pack
-target/release/examples/sysml_pack build . sysml.pack
+target/release/intersect pack build . sysml.pack
 ```
 
-`sysml_pack build` compiles the pinned Pilot grammars, migrates the SysML
+`intersect pack build` compiles the pinned Pilot grammars, migrates the SysML
 metamodel and compiles the Rcore bindings (name resolution, defaults and
 implicit elements) into `sysml.pack`. This takes 15 to 25 minutes on a
 16-core machine, almost all of it compiling the bindings, and is needed only
 once per Intersect build.
 
-A pack is tied to the binaries that built it: build `intersect` and
-`sysml_pack` from the same sources (two `cargo build` commands; `--example`
-restricts a build to examples, so it cannot build both at once), and after rebuilding Intersect from
-changed sources, `intersect` refuses an old pack ("compiler identity
-differs"). Rebuild it with `sysml_pack build . sysml.pack --previous
-sysml.pack`, which reuses the parts that did not change.
+A pack is tied to the build that made it. `intersect pack build` and the
+commands that read the pack are one binary, so they always agree. After
+rebuilding Intersect from changed sources, `intersect` refuses an old pack
+("compiler identity differs"). Rebuild it with `intersect pack build .
+sysml.pack --previous sysml.pack`, which reuses the parts that did not change.
+A host with its own dependency graph, such as Mercurio, builds its pack with
+a small binary of its own that calls `intersect_kerml_pack::main`.
 
 ## 2. Prepare the standard library (once)
 
@@ -139,8 +139,7 @@ Exit status is 0 when all evaluations ran, including unevaluated results;
 1 for load diagnostics; 2 for usage, host or evaluator errors (with `--all`,
 after every site has been reported).
 Build a pack containing the standard library with
-`sysml_pack build . PACK --library`, using the same sources and Cargo features
-as the command. Milestone tests use `INTERSECT_EVAL_PACK` to select that pack.
+`intersect pack build . PACK --library`. Milestone tests use `INTERSECT_EVAL_PACK` to select that pack.
 
 Three examples from the pinned `Expressions.kerml` corpus (stdout shown;
 each returned status 0):

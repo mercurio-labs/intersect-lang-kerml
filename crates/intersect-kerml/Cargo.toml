@@ -19,6 +19,10 @@ sha2.workspace = true
 intersect-kpar = { path = "../intersect-kpar" }
 semver = { version = "1.0.28", default-features = false }
 
+# Only the `sysml_pack` example uses this: the pack tool depends on this crate.
+[dev-dependencies]
+intersect-kerml-pack = { path = "../intersect-kerml-pack" }
+
 # Host-only: hashes the compiler sources into the crate's SOURCE_IDENTITY.
 [build-dependencies]
 intersect-build-support.workspace = true
@@ -27,7 +31,8 @@ intersect-build-support.workspace = true
 # Milestone-only tests (AGENTS.md test tiers): slow tests compile or run only
 # with this feature.
 milestone-tests = []
-components = ["intersect-model/components", "intersect-text/components"]
+# The last entry reaches only the `sysml_pack` example, through the dev-dependency.
+components = ["intersect-model/components", "intersect-text/components", "intersect-kerml-pack/components"]
 [[test]]
 name = "all"
 path = "tests/all.rs"
