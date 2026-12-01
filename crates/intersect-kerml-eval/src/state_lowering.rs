@@ -1,12 +1,18 @@
-//! Handwritten lowering of a flat SysML state definition to the input of a Run
+//! Handwritten lowering of a SysML state definition to the input of a Run
 //! state-machine component.
 //!
 //! The lowering reads the linked model, never source text. It covers named
 //! states, one initial entry succession, transitions triggered by accepting an
-//! item, and attributes with a value. An attribute no transition assigns is a
-//! fixed parameter; one that an effect assigns is a variable. Guards and
-//! effects are compiled to Rcore functions over those attributes. Nested
-//! states, state actions and anything else are refused by name.
+//! item or by a condition coming to hold, and attributes with a value. An
+//! attribute no transition assigns is a fixed parameter; one that an effect
+//! assigns is a variable. Guards and effects are compiled to Rcore functions
+//! over those attributes.
+//!
+//! A state may hold states of its own. Entering it enters the one its
+//! `entry; then` names, and a transition out of it is taken from whichever of
+//! its states is active, after any transition that state has of its own. The
+//! Run engine keeps the hierarchy; `state` names the innermost active state.
+//! Other state actions, parallel states and anything else are refused by name.
 
 use crate::{EvalError, Evaluator, ObjId, Outcome, Value, stateful_analysis::TransitionParts};
 use serde::{Deserialize, Serialize};
@@ -72,19 +78,48 @@ pub struct LoweredHooks {
 }
 
 /// A condition a transition waits for: an input at or below a level the
-/// machine declares. Whoever connects the input delivers `event` when the
-/// condition comes to hold.
+/// machine declares, or at or above it when `rising`. Whoever connects the
+/// input delivers `event` when the condition comes to hold.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LoweredCondition {
     /// The transition, which is also the name of its event.
     pub event: String,
     /// The linked identity of the transition.
     pub identity: String,
+    /// The transition's qualified name.
+    pub qualified: String,
     pub input: String,
     /// The attribute holding the level.
     pub level: String,
     /// Whether the model divides the level by one hundred.
     pub percent: bool,
+    /// Whether the condition is `>=` rather than `<=`.
+    pub rising: bool,
+}
+
+/// A state of the machine, with where it lies among the others.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct LoweredState {
+    pub name: String,
+    pub identity: String,
+    /// The state that holds this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    /// For a state that holds others, the one entered with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub initial: Option<String>,
+}
+
+/// A state as the lowering reads it.
+struct StateNode {
+    id: ObjId,
+    element: LoweredElement,
+    parent: Option<usize>,
+    /// For a state that holds others, the one entered with it.
+    initial: Option<ObjId>,
+    composite: bool,
+    /// What it assigns on entry: each target with the feature read.
+    assigned: Vec<(ObjId, ObjId)>,
 }
 
 /// A value the machine puts out, chosen by its state: the attribute each
@@ -102,7 +137,9 @@ pub struct LoweredStateMachine {
     /// The state definition, named by its qualified name.
     pub definition: LoweredElement,
     pub initial: String,
-    pub states: Vec<LoweredElement>,
+    /// Every state, outermost first. `state` takes the names of those that
+    /// hold no others.
+    pub states: Vec<LoweredState>,
     pub events: Vec<LoweredElement>,
     pub transitions: Vec<LoweredTransition>,
     pub parameters: Vec<LoweredParameter>,
@@ -165,7 +202,16 @@ impl LoweredStateMachine {
             "nanosPerTick": nanos_per_tick,
             "chart": {
                 "initial": self.initial,
-                "states": self.states.iter().map(|state| json!({"id": state.name})).collect::<Vec<_>>(),
+                "states": self.states.iter().map(|state| {
+                    let mut node = json!({"id": state.name});
+                    if let Some(parent) = &state.parent {
+                        node["parent"] = json!(parent);
+                    }
+                    if let Some(initial) = &state.initial {
+                        node["initial"] = json!(initial);
+                    }
+                    node
+                }).collect::<Vec<_>>(),
                 "transitions": self.transitions.iter().map(|item| json!({
                     "id": item.name, "from": item.from, "event": item.event, "to": item.to,
                 })).collect::<Vec<_>>(),
@@ -281,14 +327,12 @@ impl Evaluator<'_> {
                 .ok_or_else(|| self.nav.error(id, format!("{what} needs a declared name")))
         };
 
-        let mut states: Vec<LoweredElement> = Vec::new();
+        let mut nodes: Vec<StateNode> = Vec::new();
         let mut names = BTreeSet::new();
         let mut transition_ids = Vec::new();
         let mut attributes: Vec<(ObjId, LoweredParameter)> = Vec::new();
         let mut inputs: Vec<(ObjId, LoweredElement)> = Vec::new();
         let mut outputs: Vec<(ObjId, LoweredOutput)> = Vec::new();
-        // For each state, the output it assigns on entry and the attribute it reads.
-        let mut assigned: Vec<(String, ObjId, ObjId)> = Vec::new();
         let mut actions: Vec<(ObjId, String)> = Vec::new();
         let mut entry = None;
         let mut succession = None;
@@ -312,22 +356,13 @@ impl Evaluator<'_> {
                         entry = Some(member);
                     }
                     ("FeatureMembership", "StateUsage") => {
-                        if states.len() == 128 {
-                            return Err(self
-                                .nav
-                                .error(member, "state machine exceeds its state limit"));
-                        }
-                        let name = declared(member, "a state")?;
-                        if !names.insert(name.clone()) {
-                            return Err(self.nav.error(member, "ambiguous state name"));
-                        }
-                        for (target, value) in self.check_flat_state(member)? {
-                            assigned.push((name.clone(), target, value));
-                        }
-                        states.push(LoweredElement {
-                            name,
-                            identity: self.nav.object(member)?.identity().into(),
-                        });
+                        self.collect_state(
+                            member,
+                            None,
+                            &mut nodes,
+                            &mut names,
+                            &mut transition_ids,
+                        )?;
                     }
                     ("FeatureMembership", "AttributeUsage") => {
                         let name = declared(member, "an attribute")?;
@@ -371,10 +406,9 @@ impl Evaluator<'_> {
                     }
                     (_, "Documentation" | "Comment") => continue,
                     _ => {
-                        return Err(self.nav.error(
-                            member,
-                            "unsupported owned member in a flat state definition",
-                        ));
+                        return Err(self
+                            .nav
+                            .error(member, "unsupported owned member in a state definition"));
                     }
                 }
                 previous = Some(member);
@@ -386,18 +420,50 @@ impl Evaluator<'_> {
                 "state definition needs one initial entry succession",
             )
         })?;
-        let state_name = |identity: &str, at: ObjId| {
-            states
+        let node_of = |identity: &str, at: ObjId| {
+            nodes
                 .iter()
-                .find(|state| state.identity == identity)
-                .map(|state| state.name.clone())
+                .position(|node| node.element.identity == identity)
                 .ok_or_else(|| {
                     self.nav
                         .error(at, "transition refers to a state outside this definition")
                 })
         };
+        let named = |id: ObjId, at: ObjId| {
+            nodes
+                .iter()
+                .find(|node| node.id == id)
+                .map(|node| node.element.name.clone())
+                .ok_or_else(|| {
+                    self.nav
+                        .error(at, "a state is entered at one of the states it holds")
+                })
+        };
+        let mut states = Vec::with_capacity(nodes.len());
+        for node in &nodes {
+            states.push(LoweredState {
+                name: node.element.name.clone(),
+                identity: node.element.identity.clone(),
+                parent: node.parent.map(|parent| nodes[parent].element.name.clone()),
+                initial: node
+                    .initial
+                    .map(|initial| named(initial, node.id))
+                    .transpose()?,
+            });
+        }
+        // `state` names the innermost active state.
+        let leaves = (0..nodes.len())
+            .filter(|index| !nodes[*index].composite)
+            .collect::<Vec<_>>();
         let initial = self.chart_succession_target(succession)?;
-        let initial = state_name(self.nav.object(initial)?.identity(), succession)?;
+        let initial = node_of(self.nav.object(initial)?.identity(), succession)?;
+        if nodes[initial].parent.is_some() {
+            return Err(self.nav.error(
+                succession,
+                "the machine starts in one of its outermost states",
+            ));
+        }
+        let initial = nodes[initial].element.name.clone();
 
         let mut signals = BTreeMap::new();
         let mut projected = Vec::with_capacity(transition_ids.len());
@@ -428,34 +494,56 @@ impl Evaluator<'_> {
                 identity: identity.clone(),
             });
         }
-        // What each state gives each output: an attribute with a value.
-        for (state, target, value) in assigned {
-            let Some((_, output)) = outputs.iter_mut().find(|(id, _)| *id == target) else {
-                return Err(self.nav.error(
-                    target,
-                    "a state may only assign an `out` attribute of its machine",
-                ));
-            };
-            let Some((_, parameter)) = attributes.iter().find(|(id, _)| *id == value) else {
-                return Err(self.nav.error(
-                    value,
-                    "an output is assigned from an attribute with a value",
-                ));
-            };
-            if output
-                .by_state
-                .insert(state.clone(), parameter.name.clone())
-                .is_some()
-            {
-                return Err(self.nav.error(
-                    target,
-                    format!("state {state} assigns {} twice", output.name),
-                ));
+        // What each state gives each output: an attribute with a value. A
+        // state that says nothing takes what the state holding it says.
+        for node in &nodes {
+            let mut seen = BTreeSet::new();
+            for (target, value) in &node.assigned {
+                if !outputs.iter().any(|(id, _)| id == target) {
+                    return Err(self.nav.error(
+                        *target,
+                        "a state may only assign an `out` attribute of its machine",
+                    ));
+                }
+                if !attributes.iter().any(|(id, _)| id == value) {
+                    return Err(self.nav.error(
+                        *value,
+                        "an output is assigned from an attribute with a value",
+                    ));
+                }
+                if !seen.insert(*target) {
+                    return Err(self.nav.error(
+                        *target,
+                        format!("state {} assigns an output twice", node.element.name),
+                    ));
+                }
+            }
+        }
+        for leaf in &leaves {
+            let state = &nodes[*leaf].element.name;
+            for (id, output) in &mut outputs {
+                let mut at = Some(*leaf);
+                while let Some(index) = at {
+                    if let Some((_, value)) = nodes[index]
+                        .assigned
+                        .iter()
+                        .find(|(target, _)| target == id)
+                        && let Some((_, parameter)) =
+                            attributes.iter().find(|(known, _)| known == value)
+                    {
+                        output
+                            .by_state
+                            .insert(state.clone(), parameter.name.clone());
+                        break;
+                    }
+                    at = nodes[index].parent;
+                }
             }
         }
         for (id, output) in &outputs {
-            if let Some(missing) = states
+            if let Some(missing) = leaves
                 .iter()
+                .map(|leaf| &nodes[*leaf].element)
                 .find(|state| !output.by_state.contains_key(&state.name))
             {
                 return Err(self.nav.error(
@@ -481,7 +569,7 @@ impl Evaluator<'_> {
                 return Err(self.nav.error(*id, "ambiguous transition name"));
             }
             if let Some(condition) = parts.condition {
-                let (input, level, percent) = self.threshold(condition)?;
+                let (input, level, percent, rising) = self.threshold(condition)?;
                 let Some((_, input)) = inputs.iter().find(|(id, _)| *id == input) else {
                     return Err(self.nav.error(
                         condition,
@@ -507,9 +595,11 @@ impl Evaluator<'_> {
                 conditions.push(LoweredCondition {
                     event: name.clone(),
                     identity: transition.event.clone(),
+                    qualified: self.qualified_name(*id)?.unwrap_or_else(|| name.clone()),
                     input: input.name.clone(),
                     level: level.name.clone(),
                     percent,
+                    rising,
                 });
             }
             let event = events
@@ -517,36 +607,38 @@ impl Evaluator<'_> {
                 .find(|event| event.identity == transition.event)
                 .map(|event| event.name.clone())
                 .ok_or_else(|| self.nav.error(*id, "transition trigger was not resolved"))?;
-            match parts.guards.as_slice() {
-                [] => {}
-                [guard] => {
-                    let hook = compiler.guard(index, *guard)?;
-                    compiler.hooks.transition_guards.insert(name.clone(), hook);
-                }
+            let guard = match parts.guards.as_slice() {
+                [] => None,
+                [guard] => Some(compiler.guard(index, *guard)?),
                 _ => return Err(self.nav.error(*id, "a transition may have one guard")),
-            }
-            match parts.effects.as_slice() {
-                [] => {}
+            };
+            let effect = match parts.effects.as_slice() {
+                [] => None,
                 [effect] => {
                     let action = self.performed_action(*effect, &actions)?;
-                    let hook = match effect_hooks.get(&action) {
+                    Some(match effect_hooks.get(&action) {
                         Some(hook) => hook.clone(),
                         None => {
                             let hook = compiler.effect(effect_hooks.len(), action)?;
                             effect_hooks.insert(action, hook.clone());
                             hook
                         }
-                    };
-                    compiler.hooks.transition_effects.insert(name.clone(), hook);
+                    })
                 }
                 _ => return Err(self.nav.error(*id, "a transition may have one effect")),
+            };
+            if let Some(hook) = guard {
+                compiler.hooks.transition_guards.insert(name.clone(), hook);
+            }
+            if let Some(hook) = effect {
+                compiler.hooks.transition_effects.insert(name.clone(), hook);
             }
             transitions.push(LoweredTransition {
                 name,
                 identity: self.nav.object(*id)?.identity().into(),
-                from: state_name(&transition.from, *id)?,
+                from: nodes[node_of(&transition.from, *id)?].element.name.clone(),
                 event,
-                to: state_name(&transition.to, *id)?,
+                to: nodes[node_of(&transition.to, *id)?].element.name.clone(),
             });
         }
         let name = self.qualified_name(definition)?.ok_or_else(|| {
@@ -608,34 +700,105 @@ impl Evaluator<'_> {
         }
     }
 
-    /// Check a state with no states of its own, and return what it assigns
-    /// on entry: each target with the feature its value is read from.
-    fn check_flat_state(&self, state: ObjId) -> Result<Vec<(ObjId, ObjId)>, EvalError> {
+    /// Read one state and, within it, the states it holds, its transitions
+    /// and what it assigns on entry.
+    fn collect_state(
+        &self,
+        state: ObjId,
+        parent: Option<usize>,
+        nodes: &mut Vec<StateNode>,
+        names: &mut BTreeSet<String>,
+        transitions: &mut Vec<ObjId>,
+    ) -> Result<(), EvalError> {
+        if nodes.len() == 128 {
+            return Err(self
+                .nav
+                .error(state, "state machine exceeds its state limit"));
+        }
         self.check_single_chart(state, "state")?;
         if !self.nav.generals(state)?.is_empty() {
             return Err(self.nav.error(state, "state specialization is unsupported"));
         }
-        let mut assigned = Vec::new();
+        let name = self
+            .nav
+            .string(state, "Element", "declaredName")?
+            .map(str::to_owned)
+            .ok_or_else(|| self.nav.error(state, "a state needs a declared name"))?;
+        // States are named by their own name wherever they lie, since that is
+        // what the `state` variable takes as its value.
+        if !names.insert(name.clone()) {
+            return Err(self.nav.error(state, "ambiguous state name"));
+        }
+        let index = nodes.len();
+        nodes.push(StateNode {
+            id: state,
+            element: LoweredElement {
+                name,
+                identity: self.nav.object(state)?.identity().into(),
+            },
+            parent,
+            initial: None,
+            composite: false,
+            assigned: Vec::new(),
+        });
+        let mut entry = None;
+        let mut previous = None;
         for rel in self.nav.relationships(state)? {
             for member in self.nav.owned(rel)? {
-                match self.class_name(member)? {
-                    "Documentation" | "Comment" | "Multiplicity" | "MultiplicityRange" => {}
-                    "AssignmentActionUsage"
-                        if self.class_name(rel)? == "StateSubactionMembership"
-                            && self.chart_kind(rel, "entry")? =>
-                    {
-                        assigned.push(self.entry_assignment(member)?);
+                match (self.class_name(rel)?, self.class_name(member)?) {
+                    (_, "Documentation" | "Comment" | "Multiplicity" | "MultiplicityRange") => {
+                        continue;
                     }
+                    ("StateSubactionMembership", "AssignmentActionUsage")
+                        if self.chart_kind(rel, "entry")? =>
+                    {
+                        let assignment = self.entry_assignment(member)?;
+                        nodes[index].assigned.push(assignment);
+                        entry = Some(member);
+                    }
+                    ("StateSubactionMembership", "ActionUsage")
+                        if entry.is_none()
+                            && self.chart_kind(rel, "entry")?
+                            && self
+                                .nav
+                                .string(member, "Element", "declaredName")?
+                                .is_none()
+                            && self.nav.relationships(member)?.is_empty() =>
+                    {
+                        entry = Some(member);
+                    }
+                    ("FeatureMembership", "SuccessionAsUsage")
+                        if nodes[index].initial.is_none()
+                            && entry.is_some()
+                            && previous == entry =>
+                    {
+                        nodes[index].initial = Some(self.chart_succession_target(member)?);
+                    }
+                    ("FeatureMembership", "StateUsage") => {
+                        nodes[index].composite = true;
+                        self.collect_state(member, Some(index), nodes, names, transitions)?;
+                    }
+                    ("FeatureMembership", "TransitionUsage") => transitions.push(member),
                     _ => {
                         return Err(self.nav.error(
                             member,
-                            "of a state's members only `entry assign` is lowered; nested states, attributes and other actions are not",
+                            "of a state's members only `entry assign`, an initial `entry; then`, states and transitions are lowered; attributes and other actions are not",
                         ));
                     }
                 }
+                previous = Some(member);
             }
         }
-        Ok(assigned)
+        match (nodes[index].composite, nodes[index].initial) {
+            (true, None) => Err(self.nav.error(
+                state,
+                "a state that holds states needs `entry; then <state>;` to say which is entered",
+            )),
+            (false, Some(_)) => Err(self
+                .nav
+                .error(state, "a state with no states of its own enters nothing")),
+            _ => Ok(()),
+        }
     }
 
     /// `assign target := source`: the feature assigned and the feature read.
@@ -676,7 +839,7 @@ impl Evaluator<'_> {
 
     /// The first expression of a class at or under an expression, looking
     /// through the references and bodies the parser wraps a condition in.
-    fn inner_expression(
+    pub(crate) fn inner_expression(
         &self,
         expression: ObjId,
         class: &str,
@@ -705,17 +868,18 @@ impl Evaluator<'_> {
         Ok(None)
     }
 
-    /// Read `watched <= level` or `watched <= level / 100` under an
-    /// expression: the feature expression watched, the feature holding the
-    /// level, and whether the level is a percentage.
+    /// Read `watched <= level` or `watched >= level` under an expression,
+    /// where the level may be divided by one hundred: the feature expression
+    /// watched, the feature holding the level, whether the level is a
+    /// percentage, and whether the comparison is `>=`.
     pub(crate) fn threshold_parts(
         &self,
         expression: ObjId,
-    ) -> Result<(ObjId, ObjId, bool), EvalError> {
+    ) -> Result<(ObjId, ObjId, bool, bool), EvalError> {
         let unsupported = |at: ObjId| {
             self.nav.error(
                 at,
-                "expected `<value> <= <attribute>` or `<value> <= <attribute> / 100`",
+                "expected `<value> <= <attribute>` or `<value> >= <attribute>`, where the attribute may be divided by 100",
             )
         };
         let comparison = self
@@ -727,9 +891,11 @@ impl Evaluator<'_> {
         let [watched, level] = self.nav.operands(comparison)?[..] else {
             return Err(unsupported(comparison));
         };
-        if !matches!(operator, Some("<=" | "<")) {
-            return Err(unsupported(comparison));
-        }
+        let rising = match operator {
+            Some("<=" | "<") => false,
+            Some(">=" | ">") => true,
+            _ => return Err(unsupported(comparison)),
+        };
         let (level, percent) = if self.class_name(level)? == "OperatorExpression" {
             let [attribute, divisor] = self.nav.operands(level)?[..] else {
                 return Err(unsupported(level));
@@ -752,13 +918,13 @@ impl Evaluator<'_> {
             .nav
             .referent(level)?
             .ok_or_else(|| unsupported(level))?;
-        Ok((watched, level, percent))
+        Ok((watched, level, percent, rising))
     }
 
     /// A machine's own condition: the `in` attribute watched, the attribute
-    /// holding the level, and whether it is a percentage.
-    fn threshold(&self, condition: ObjId) -> Result<(ObjId, ObjId, bool), EvalError> {
-        let (watched, level, percent) = self.threshold_parts(condition)?;
+    /// holding the level, whether it is a percentage, and whether it is `>=`.
+    fn threshold(&self, condition: ObjId) -> Result<(ObjId, ObjId, bool, bool), EvalError> {
+        let (watched, level, percent, rising) = self.threshold_parts(condition)?;
         if self.class_name(watched)? != "FeatureReferenceExpression" {
             return Err(self
                 .nav
@@ -768,7 +934,7 @@ impl Evaluator<'_> {
             self.nav
                 .error(watched, "`accept when` watches one `in` attribute")
         })?;
-        Ok((watched, level, percent))
+        Ok((watched, level, percent, rising))
     }
 
     fn lower_parameter(

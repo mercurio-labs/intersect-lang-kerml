@@ -10,6 +10,11 @@
 //! A binding is read from a `.bind` file, or generated from the model: from a
 //! part definition, or with a study from an analysis case definition. A
 //! binding with a study is run once for each of its cases and judged.
+//!
+//! A trace can be run again: it carries the plan it was run from and what
+//! each component was built from, so `rerun` builds the same components from
+//! the model and catalog as they are now, runs the plan and says whether the
+//! result is the same. A component that has changed since is refused.
 use intersect_kerml_eval::{
     EvalMode, Evaluator, Model, binding_units::binding_units, state_hooks::RcoreChartHooks,
     state_lowering::ENGINE_ID,
@@ -20,7 +25,7 @@ use intersect_run::{
     component::{Component, Values},
     compose::{Binding, Participant},
     constants,
-    signal_trace::EntryKind,
+    signal_trace::{EntryKind, SignalTrace},
     state_machine,
     study::{Case, CaseReport, Comparison, Verdict},
 };
@@ -44,6 +49,8 @@ pub(super) enum Action {
     Compose,
     /// Run a study and fail unless every requirement passes.
     Verify,
+    /// Run a trace's plan again and fail unless the result is the same.
+    Rerun,
 }
 
 #[derive(Default)]
@@ -55,6 +62,8 @@ pub(super) struct Arguments {
     until: Option<String>,
     python: Option<PathBuf>,
     report: Option<PathBuf>,
+    trace: Option<PathBuf>,
+    tolerance: Option<String>,
 }
 
 impl Arguments {
@@ -76,6 +85,8 @@ impl Arguments {
             "--until" => self.until.replace(value).is_some(),
             "--fmu-python" => self.python.replace(value.into()).is_some(),
             "--report" => self.report.replace(value.into()).is_some(),
+            "--recorded" => self.trace.replace(value.into()).is_some(),
+            "--tolerance" => self.tolerance.replace(value).is_some(),
             _ => return Err(format!("unknown binding option {flag}")),
         };
         if previous {
@@ -85,6 +96,17 @@ impl Arguments {
     }
 
     pub(super) fn validate(&self) -> Result<(), String> {
+        if self.action == Action::Rerun {
+            return match (&self.trace, &self.binding, &self.root, &self.until) {
+                (Some(_), None, None, None) => Ok(()),
+                _ => Err(
+                    "rerun takes --recorded TRACE.json, and nothing else says what to run".into(),
+                ),
+            };
+        }
+        if self.trace.is_some() || self.tolerance.is_some() {
+            return Err("--recorded and --tolerance belong to the rerun command".into());
+        }
         match (&self.binding, &self.root) {
             (Some(_), None) | (None, Some(_)) => Ok(()),
             _ => Err(
@@ -100,6 +122,8 @@ enum Source {
     File(PathBuf, Box<Binding>),
     /// The qualified name of a part or analysis case definition.
     Model(String),
+    /// A trace whose plan is run again.
+    Trace(PathBuf, Box<SignalTrace>),
 }
 
 pub(super) struct Selected {
@@ -110,6 +134,9 @@ pub(super) struct Selected {
     until_ms: Option<u64>,
     python: Option<PathBuf>,
     report: Option<PathBuf>,
+    /// How far two numbers may differ, relative to their size, when a rerun
+    /// is compared with its trace.
+    tolerance: f64,
 }
 
 /// Read and parse everything that does not need the model, so a mistake in
@@ -118,6 +145,17 @@ pub(super) struct Selected {
 /// model file.
 pub(super) fn load(arguments: &Arguments, files: &[PathBuf]) -> Result<Selected, String> {
     let (source, beside) = match (&arguments.binding, &arguments.root) {
+        _ if arguments.trace.is_some() => {
+            let path = arguments.trace.clone().unwrap_or_default();
+            let text = fs::read_to_string(&path)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            let trace: SignalTrace = serde_json::from_str(&text)
+                .map_err(|error| format!("{}: not a trace: {error}", path.display()))?;
+            (
+                Source::Trace(path, Box::new(trace)),
+                files.first().and_then(|file| file.parent()),
+            )
+        }
         (Some(path), _) => {
             let text =
                 fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -171,6 +209,14 @@ pub(super) fn load(arguments: &Arguments, files: &[PathBuf]) -> Result<Selected,
             .clone()
             .or_else(|| std::env::var_os(PYTHON_VARIABLE).map(PathBuf::from)),
         report: arguments.report.clone(),
+        tolerance: match arguments.tolerance.as_deref() {
+            None => 0.0,
+            Some(text) => text
+                .parse()
+                .ok()
+                .filter(|tolerance: &f64| (0.0..1.0).contains(tolerance))
+                .ok_or_else(|| format!("--tolerance {text} is not a number from 0 up to 1"))?,
+        },
     })
 }
 
@@ -428,6 +474,124 @@ impl Selected {
         Ok(participants)
     }
 
+    /// Build the components a trace names, run its plan again and say
+    /// whether the result is the trace.
+    fn rerun(
+        &self,
+        path: &Path,
+        trace: &SignalTrace,
+        model: &Model,
+        evaluator: &Evaluator<'_>,
+        out: Option<&Path>,
+        json_output: bool,
+    ) -> Result<bool, String> {
+        let label = path.display().to_string();
+        let located = |error: String| format!("{label}: {error}");
+        let plan = binding_host::locked_plan(trace).map_err(|error| located(error.to_string()))?;
+        if plan.sources.is_empty() {
+            return Err(located(
+                "the trace does not say what its components were built from; run its binding again to get a trace that can be rerun".into(),
+            ));
+        }
+        let mut participants = Vec::new();
+        for recorded in &trace.components {
+            let source = plan.sources.get(&recorded.id).ok_or_else(|| {
+                located(format!(
+                    "the trace does not say what {} was built from",
+                    recorded.id
+                ))
+            })?;
+            let participant = Participant {
+                alias: recorded.id.clone(),
+                kind: source.kind.clone(),
+                target: source.target.clone(),
+                element: recorded.element.clone(),
+                line: 0,
+            };
+            let named =
+                |error: String| located(format!("{} {}: {error}", source.kind, recorded.id));
+            participants.push(match source.kind.as_str() {
+                "sysml" => Resolved {
+                    component: Built::Other(
+                        self.sysml(
+                            &participant,
+                            recorded.element.as_ref(),
+                            &source.parameters,
+                            model,
+                            evaluator,
+                        )
+                        .map_err(named)?,
+                    ),
+                    units: BTreeMap::new(),
+                },
+                kind if Catalog::resolves(kind) => {
+                    let (mut component, entry) = self
+                        .component(&participant, &source.parameters)
+                        .map_err(named)?;
+                    // The trace says which element each recorded variable
+                    // stood for; that is all of them a trace can show.
+                    let variables = trace
+                        .signals
+                        .iter()
+                        .filter(|signal| signal.component == recorded.id)
+                        .filter_map(|signal| {
+                            Some((signal.variable.clone(), signal.element.clone()?))
+                        })
+                        .collect();
+                    component
+                        .set_elements(recorded.element.clone(), &variables)
+                        .map_err(|error| named(error.to_string()))?;
+                    Resolved {
+                        component: Built::Bridged(Box::new(component)),
+                        units: entry.units.clone(),
+                    }
+                }
+                other => {
+                    return Err(named(format!(
+                        "this host runs sysml and component participants, not {other}"
+                    )));
+                }
+            });
+        }
+        let again = binding_host::run_plan(plan, participants)
+            .map_err(|error| located(error.to_string()))?;
+        if let Some(path) = out {
+            let text = serde_json::to_string(&again).map_err(|error| error.to_string())?;
+            fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+        }
+        let difference = trace.difference(&again, self.tolerance);
+        if json_output {
+            println!(
+                "{}",
+                serde_json::json!({
+                    "trace": label,
+                    "reproduced": difference.is_none(),
+                    "entries": again.entries.len(),
+                    "difference": difference,
+                })
+            );
+        } else {
+            match &difference {
+                None => println!(
+                    "{label}: reproduced: {} components, {} signals, {} entries{}",
+                    again.components.len(),
+                    again.signals.len(),
+                    again.entries.len(),
+                    if self.tolerance > 0.0 {
+                        format!(", within {}", self.tolerance)
+                    } else {
+                        ", exactly".into()
+                    }
+                ),
+                Some(difference) => println!("{label}: NOT reproduced: {difference}"),
+            }
+            if let Some(path) = out {
+                println!("wrote {}", path.display());
+            }
+        }
+        Ok(difference.is_none())
+    }
+
     pub(super) fn run(
         &self,
         model: &Model,
@@ -437,6 +601,9 @@ impl Selected {
         let evaluator =
             Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
         let (label, mut binding) = match &self.source {
+            Source::Trace(path, trace) => {
+                return self.rerun(path, trace, model, &evaluator, out, json_output);
+            }
             Source::File(path, binding) => (path.display().to_string(), (**binding).clone()),
             Source::Model(root) => {
                 let binding = evaluator
@@ -502,8 +669,9 @@ impl Selected {
                     NANOS_PER_TICK,
                 )
                 .map_err(|error| located(error.to_string()))?;
-            let trace = binding_host::run(&binding, participants, &units, NANOS_PER_TICK, until)
-                .map_err(|error| located(error.to_string()))?;
+            let trace =
+                binding_host::run(&binding, participants, &units, NANOS_PER_TICK, until, case)
+                    .map_err(|error| located(error.to_string()))?;
             let report = study.judge(&case.name, &trace);
 
             let text = serde_json::to_string(&trace).map_err(|error| error.to_string())?;
@@ -664,6 +832,23 @@ mod tests {
                 .validate()
                 .is_err()
         );
+        // A rerun is told which trace, and nothing else about what to run.
+        let rerun = |pairs: &[(&str, &str)]| -> Result<(), String> {
+            let mut arguments = Arguments::for_action(Action::Rerun);
+            for (flag, value) in pairs {
+                arguments.set(flag, (*value).into())?;
+            }
+            arguments.validate()
+        };
+        rerun(&[("--recorded", "run.trace.json"), ("--tolerance", "1e-9")])?;
+        assert!(rerun(&[]).is_err());
+        assert!(rerun(&[("--recorded", "t.json"), ("--root", "P::S")]).is_err());
+        assert!(rerun(&[("--recorded", "t.json"), ("--until", "70")]).is_err());
+        assert!(
+            arguments(&[("--binding", "x.bind"), ("--recorded", "t.json")])?
+                .validate()
+                .is_err()
+        );
         assert!(arguments(&[("--until", "70"), ("--until", "80")]).is_err());
         assert!(arguments(&[("--catalog", "--until")]).is_err());
         Ok(())
@@ -743,6 +928,38 @@ mod tests {
             .err()
             .ok_or("no Python was given")?;
         assert!(error.contains("--fmu-python"), "{error}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_trace_to_rerun_is_read_before_the_model() -> Result<(), String> {
+        let dir = written("rerun", BINDING)?;
+        let trace = dir.with_file_name("old.trace.json");
+        fs::write(
+            &trace,
+            r#"{"format":"intersect.run.trace.v2","clock":{"nanosPerTick":1000000},
+                "components":[],"signals":[],"entries":[]}"#,
+        )
+        .map_err(|error| error.to_string())?;
+        let mut arguments = Arguments::for_action(Action::Rerun);
+        arguments.set("--recorded", trace.to_string_lossy().into_owned())?;
+        arguments.set("--tolerance", "1e-9".into())?;
+        let selected = load(&arguments, &[])?;
+        assert_eq!(selected.tolerance, 1e-9);
+        // A trace that carries no plan cannot be run again, and says so.
+        let Source::Trace(_, read) = &selected.source else {
+            return Err("read from a trace".into());
+        };
+        let refused = binding_host::locked_plan(read)
+            .err()
+            .ok_or("no plan to run")?;
+        assert!(refused.to_string().contains("does not carry the plan"));
+        arguments.tolerance = Some("2".into());
+        assert!(load(&arguments, &[]).is_err());
+        fs::write(&trace, "{}").map_err(|error| error.to_string())?;
+        arguments.tolerance = None;
+        let unread = load(&arguments, &[]).err().ok_or("not a trace")?;
+        assert!(unread.contains("not a trace"), "{unread}");
         Ok(())
     }
 

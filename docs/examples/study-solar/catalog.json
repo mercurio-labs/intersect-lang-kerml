@@ -1,0 +1,20 @@
+{
+  "components": {
+    "SolarBattery": {
+      "engine": "fmi.cs@3",
+      "file": "SolarBattery.fmu",
+      "build": "run omc on build-fmu.mos, as README.md describes",
+      "crossings": [
+        {"signal": "charge", "level": "threshold", "indicator": "low"},
+        {"signal": "charge", "level": "criticalThreshold", "indicator": "critical"},
+        {"signal": "charge", "level": "resumeThreshold", "rising": true, "indicator": "recovered"},
+        {"signal": "charge", "level": "targetThreshold", "rising": true, "indicator": "atTarget"}
+      ]
+    },
+    "Load": {
+      "engine": "fmi.cs@2",
+      "file": "../study-reserve/Load.fmu",
+      "build": "run omc on ../study-reserve/build-fmu.mos"
+    }
+  }
+}

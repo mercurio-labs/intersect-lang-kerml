@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="SolarStudy.clear" tests="4" failures="0">
+    <testcase classname="SolarStudy.bind:36" name="bandMinimum at least 0.15"/>
+    <testcase classname="SolarStudy.bind:37" name="bandMaximum at most 0.3"/>
+    <testcase classname="SolarStudy.bind:38" name="recoverySeconds at most 300 s"/>
+    <testcase classname="SolarStudy.bind:39" name="massMaximum at most 12"/>
+  </testsuite>
+  <testsuite name="SolarStudy.overcast" tests="4" failures="2">
+    <testcase classname="SolarStudy.bind:36" name="bandMinimum at least 0.15">
+      <failure message="failed: bandMinimum at least 0.15, found 0.11999999988799966"/>
+    </testcase>
+    <testcase classname="SolarStudy.bind:37" name="bandMaximum at most 0.3"/>
+    <testcase classname="SolarStudy.bind:38" name="recoverySeconds at most 300 s">
+      <failure message="failed: recoverySeconds at most 300 s, found no value"/>
+    </testcase>
+    <testcase classname="SolarStudy.bind:39" name="massMaximum at most 12"/>
+  </testsuite>
+  <testsuite name="SolarStudy.heavy" tests="4" failures="1">
+    <testcase classname="SolarStudy.bind:36" name="bandMinimum at least 0.15"/>
+    <testcase classname="SolarStudy.bind:37" name="bandMaximum at most 0.3"/>
+    <testcase classname="SolarStudy.bind:38" name="recoverySeconds at most 300 s"/>
+    <testcase classname="SolarStudy.bind:39" name="massMaximum at most 12">
+      <failure message="failed: massMaximum at most 12, found 13.5"/>
+    </testcase>
+  </testsuite>
+</testsuites>

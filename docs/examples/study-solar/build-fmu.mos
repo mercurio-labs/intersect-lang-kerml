@@ -1,0 +1,3 @@
+loadFile("SolarStation.mo");
+buildModelFMU(SolarStation.SolarBattery, version="3.0", fmuType="cs", fileNamePrefix="SolarBattery");
+getErrorString();
