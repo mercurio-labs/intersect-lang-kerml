@@ -272,6 +272,7 @@ impl Host {
             "execution/lower" => self.execution_lower(params),
             "execution/key" => self.execution_key(params),
             "execution/compose" => self.execution_compose(params),
+            "execution/roots" => self.execution_roots(params),
             "execution/units" => self.execution_units(),
             "workspace/analyze" => match serde_json::from_value(params.clone()) {
                 Ok(request) => self.analyze(request),

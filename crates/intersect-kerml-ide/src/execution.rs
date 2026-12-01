@@ -123,6 +123,63 @@ impl Host {
         }))
     }
 
+    /// List the definitions of the project a binding can be generated from:
+    /// each analysis case definition as a study, and each part definition
+    /// that has parts as a composition. One the generator does not read in
+    /// full is listed with the reason.
+    pub(super) fn execution_roots(&self, params: &Value) -> Result<Value, String> {
+        let model = self.evaluation_model(params)?;
+        let evaluator =
+            Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
+        let mut roots = Vec::new();
+        for object in model
+            .objects()
+            .filter(|object| self.sources.contains_key(object.resource()))
+        {
+            let kind = match object.class_key().rsplit("::").next() {
+                Some("AnalysisCaseDefinition") => "study",
+                Some("PartDefinition") => "composition",
+                _ => continue,
+            };
+            let element = object.id();
+            // A part definition with nothing to run together is not offered.
+            if kind == "composition" && !evaluator.has_parts(element).unwrap_or(false) {
+                continue;
+            }
+            let Ok(Some(target)) = evaluator.qualified_name(element) else {
+                continue;
+            };
+            let mut root = json!({
+                "target": target,
+                "kind": kind,
+                "key": key(object)?,
+                "uri": object.resource(),
+                "range": self.range(object),
+            });
+            match evaluator.compose(element) {
+                Ok(binding) => {
+                    root["supported"] = json!(true);
+                    root["name"] = json!(binding.name);
+                    root["cases"] = json!(
+                        binding
+                            .study
+                            .cases
+                            .iter()
+                            .map(|case| case.name.as_str())
+                            .collect::<Vec<_>>()
+                    );
+                    root["requirements"] = json!(binding.study.requirements.len());
+                }
+                Err(error) => {
+                    root["supported"] = json!(false);
+                    root["message"] = json!(error.to_string());
+                }
+            }
+            roots.push(root);
+        }
+        Ok(json!({"revision": self.revision, "roots": roots}))
+    }
+
     /// The units a binding beside this language's models may name, as data.
     pub(super) fn execution_units(&self) -> Result<Value, String> {
         serde_json::to_value(binding_units()).map_err(|error| error.to_string())

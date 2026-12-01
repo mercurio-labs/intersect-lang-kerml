@@ -87,8 +87,11 @@ The generator reads a stated subset and refuses the rest by name, since a
 binding that left part of the model out would answer for a different system.
 Among the things refused: an input or output of a machine that nothing is
 connected to; a state that does not say what an output is; an `accept when`
-that is not `<input> <= <attribute>` or `<input> <= <attribute> / 100`; a
-requirement with no measure of a run; nested states.
+that does not compare an input with an attribute by `<=` or `>=`. The
+[solar study](../study-solar/README.md) shows the rest of what is read:
+conditions met from below, states inside a state, requirements with several
+comparisons, values that must hold throughout a run, and running a trace
+again with `intersect rerun`.
 
 A value a case overrides must be declared with `default`, which SysML allows
 to be redefined; one declared with `:=` or `=` cannot be.

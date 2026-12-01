@@ -16,15 +16,24 @@
 //!   of that definition's name;
 //! - a state usage typed by a state definition takes part as that machine;
 //! - a connection into a machine's `in` attribute becomes one crossing rule
-//!   for each `accept when` that watches it;
+//!   for each `accept when` that watches it, falling for `<=` and rising for
+//!   `>=`;
 //! - a connection out of a machine's `out` attribute becomes an input chosen
 //!   by the machine's state;
 //! - any other connection is a connection.
 //!
 //! What is read from an analysis case definition: its subject, an attribute
-//! `duration` in seconds, each `satisfy`'d requirement whose constraint
-//! compares a measure with one of its attributes, and each part typed by the
-//! subject's definition as a case that redefines values.
+//! `duration` in seconds, each `satisfy`'d requirement, and each part typed by
+//! the subject's definition as a case that redefines values.
+//!
+//! A requirement may state several constraints, and a constraint may join
+//! several comparisons with `and`. Each comparison is `>=` or `<=` between a
+//! value and one of the requirement's attributes or a number. The value is a
+//! measure of the run, such as `timeWhen(…)`, or a value of the subject
+//! itself. A value with no measure around it must hold throughout the run:
+//! `>=` is judged on its minimum and `<=` on its maximum. That covers a value
+//! that never changes, such as an attribute the subject's definition states,
+//! which takes part as the values the language evaluates for it.
 
 use crate::{EvalError, Evaluator, ObjId, Outcome, Value, state_lowering::LoweredStateMachine};
 use intersect_run::{
@@ -40,6 +49,13 @@ const TIME_WHEN: &str = "timeWhen";
 const VALUE_AT_END: &str = "valueAtEnd";
 const MINIMUM_OF: &str = "minimumOf";
 const MAXIMUM_OF: &str = "maximumOf";
+
+/// The definition a study is about. Its own valued attributes take part
+/// under the subject's name once something reads them.
+struct Subject {
+    definition: ObjId,
+    alias: String,
+}
 
 /// Who takes part, as the generator sees them while it reads connections.
 struct Member {
@@ -259,23 +275,21 @@ impl Evaluator<'_> {
                 for condition in target.conditions.iter().filter(|c| c.input == to.variable) {
                     rules.push(Rule::Crossing {
                         signal: from.clone(),
-                        below: Quantity {
+                        level: Quantity {
                             port: Port {
                                 component: to.component.clone(),
                                 variable: condition.level.clone(),
                             },
                             unit: condition.percent.then(|| "%".to_owned()),
                         },
+                        rising: condition.rising,
                         then: Then::Send {
                             event: condition.event.clone(),
                             to: to.component.clone(),
                         },
                     });
                     // The rule answers to the transition that waits for it.
-                    elements.push(Some(format!(
-                        "{}::{}",
-                        target.definition.name, condition.event
-                    )));
+                    elements.push(Some(condition.qualified.clone()));
                 }
             } else if let Some(source) = machine(&from) {
                 // Out of a machine: a value chosen by its state.
@@ -296,9 +310,12 @@ impl Evaluator<'_> {
                         component: from.component.clone(),
                         variable: "state".into(),
                     },
+                    // One case for each value `state` takes: the states
+                    // that hold no others.
                     cases: source
                         .states
                         .iter()
+                        .filter(|state| state.initial.is_none())
                         .map(|state| {
                             (
                                 state.name.clone(),
@@ -374,19 +391,39 @@ impl Evaluator<'_> {
         }
     }
 
-    /// Read `<attribute>` or `<attribute> / 100` of a requirement as a limit.
+    /// One number an expression evaluates to with nothing around it.
+    fn literal_number(&self, expression: ObjId) -> Result<Option<f64>, EvalError> {
+        if !self.nav.is(expression, "LiteralExpression")? {
+            return Ok(None);
+        }
+        Ok(match self.evaluate(expression, None)? {
+            Outcome::Values(values) => match values.as_slice() {
+                [Value::Int(value)] => Some(*value as f64),
+                [Value::Real(value)] if value.is_finite() => Some(*value),
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// Read a number, `<attribute>` or `<attribute> / 100` of a requirement
+    /// as a limit. The second value says whether the requirement's own
+    /// values are read.
     fn limit(
         &self,
         expression: ObjId,
         alias: &str,
         unit: Option<&str>,
-    ) -> Result<Limit, EvalError> {
+    ) -> Result<(Limit, bool), EvalError> {
         let unsupported = || {
             self.nav.error(
                 expression,
-                "a requirement compares its measure with one of its own attributes",
+                "a requirement compares with a number or with one of its own attributes",
             )
         };
+        if let Some(number) = self.literal_number(expression)? {
+            return Ok((Limit::Number(number, unit.map(str::to_owned)), false));
+        }
         let (attribute, percent) = if self.class_name(expression)? == "OperatorExpression" {
             let [attribute, divisor] = self.nav.operands(expression)?[..] else {
                 return Err(unsupported());
@@ -411,26 +448,158 @@ impl Evaluator<'_> {
             return Err(unsupported());
         }
         let attribute = self.nav.referent(attribute)?.ok_or_else(unsupported)?;
-        Ok(Limit::Parameter(Quantity {
-            port: Port {
-                component: alias.to_owned(),
-                variable: self.declared(attribute, "a requirement attribute")?,
-            },
-            unit: if percent {
-                Some("%".to_owned())
-            } else {
-                unit.map(str::to_owned)
-            },
-        }))
+        Ok((
+            Limit::Parameter(Quantity {
+                port: Port {
+                    component: alias.to_owned(),
+                    variable: self.declared(attribute, "a requirement attribute")?,
+                },
+                unit: if percent {
+                    Some("%".to_owned())
+                } else {
+                    unit.map(str::to_owned)
+                },
+            }),
+            true,
+        ))
     }
 
-    /// Read one satisfied requirement into a participant that holds its
-    /// values, a measure, a requirement on it, and for `timeWhen` the rule
-    /// that records the moment.
+    /// The comparisons a constraint joins with `and`.
+    fn conjuncts(
+        &self,
+        expression: ObjId,
+        found: &mut Vec<ObjId>,
+        depth: usize,
+    ) -> Result<(), EvalError> {
+        let unsupported = || {
+            self.nav.error(
+                expression,
+                "a constraint is one comparison, or several joined by `and`",
+            )
+        };
+        if depth > 16 {
+            return Err(unsupported());
+        }
+        // The second operand of `and` is an expression of its own, evaluated
+        // only when needed; read what it computes.
+        if self.nav.is(expression, "FeatureReferenceExpression")?
+            && let Some(body) = self.nav.referent(expression)?
+            && self.nav.is(body, "Expression")?
+        {
+            return self.conjuncts(body, found, depth + 1);
+        }
+        let Some(operation) = self.inner_expression(expression, "OperatorExpression", 4)? else {
+            return Err(unsupported());
+        };
+        if matches!(
+            self.nav
+                .string(operation, "OperatorExpression", "operator")?,
+            Some("and" | "&")
+        ) {
+            for operand in self.nav.operands(operation)? {
+                self.conjuncts(operand, found, depth + 1)?;
+            }
+        } else {
+            found.push(operation);
+        }
+        Ok(())
+    }
+
+    /// A value of the subject as `participant.variable`: of one of its parts,
+    /// or the subject's own, which then takes part under the subject's name.
+    fn subject_value(
+        &self,
+        expression: ObjId,
+        members: &[Member],
+        subject: &Subject,
+        binding: &mut Binding,
+    ) -> Result<Port, EvalError> {
+        if let Ok(port) = self.watched(expression, members) {
+            return Ok(port);
+        }
+        let unsupported = || {
+            self.nav.error(
+                expression,
+                "expected `<subject>.<part>.<attribute>` or `<subject>.<attribute>` of the composed definition",
+            )
+        };
+        if self.class_name(expression)? != "FeatureChainExpression" {
+            return Err(unsupported());
+        }
+        let own = self.nav.owned_features(subject.definition)?;
+        for rel in self.nav.relationships(expression)? {
+            for target in self
+                .nav
+                .refs(rel, "Membership", "memberElement")
+                .unwrap_or_default()
+                .into_iter()
+                .chain(self.nav.owned(rel)?)
+            {
+                let attribute = match self.chain(target)?[..] {
+                    [attribute] => attribute,
+                    [] => target,
+                    _ => continue,
+                };
+                if own.contains(&attribute) && self.class_name(attribute)? == "AttributeUsage" {
+                    self.subject_takes_part(subject, binding)?;
+                    return Ok(Port {
+                        component: subject.alias.clone(),
+                        variable: self.declared(attribute, "an attribute of the subject")?,
+                    });
+                }
+            }
+        }
+        Err(unsupported())
+    }
+
+    /// Add the subject's definition as a participant holding its values.
+    fn subject_takes_part(
+        &self,
+        subject: &Subject,
+        binding: &mut Binding,
+    ) -> Result<(), EvalError> {
+        if let Some(known) = binding
+            .participants
+            .iter()
+            .find(|participant| participant.alias == subject.alias)
+        {
+            return if known.kind == "sysml" && known.element.is_none() {
+                Ok(())
+            } else {
+                Err(self.nav.error(
+                    subject.definition,
+                    format!(
+                        "the subject and one of its parts are both named {}",
+                        subject.alias
+                    ),
+                ))
+            };
+        }
+        let qualified = self.qualified_name(subject.definition)?.ok_or_else(|| {
+            self.nav.error(
+                subject.definition,
+                "the subject's definition needs a qualified name",
+            )
+        })?;
+        binding.participants.push(Participant {
+            alias: subject.alias.clone(),
+            kind: "sysml".into(),
+            target: qualified,
+            element: None,
+            line: 0,
+        });
+        Ok(())
+    }
+
+    /// Read one satisfied requirement: for each comparison a measure and a
+    /// requirement on it, for `timeWhen` the rule that records the moment,
+    /// and a participant that holds the requirement's values when they are
+    /// read.
     fn compose_requirement(
         &self,
         satisfy: ObjId,
         members: &[Member],
+        subject: &Subject,
         binding: &mut Binding,
     ) -> Result<(), EvalError> {
         let alias = self.declared(satisfy, "a satisfied requirement")?;
@@ -444,137 +613,182 @@ impl Evaluator<'_> {
             self.nav
                 .error(definition, "the requirement needs a qualified name")
         })?;
-        let mut constraints = Vec::new();
+        let mut comparisons = Vec::new();
         for rel in self.nav.relationships(definition)? {
-            if self.class_name(rel)? == "RequirementConstraintMembership" {
-                constraints.extend(self.nav.owned(rel)?);
+            if self.class_name(rel)? != "RequirementConstraintMembership" {
+                continue;
+            }
+            if !self.chart_kind(rel, "requirement")? {
+                return Err(self.nav.error(
+                    rel,
+                    "an assumed constraint is not studied; state it with `require`",
+                ));
+            }
+            for constraint in self.nav.owned(rel)? {
+                let result = self.nav.result_expression(constraint)?.ok_or_else(|| {
+                    self.nav
+                        .error(constraint, "the constraint states no condition")
+                })?;
+                self.conjuncts(result, &mut comparisons, 0)?;
             }
         }
-        let [constraint] = constraints[..] else {
+        if comparisons.is_empty() {
             return Err(self.nav.error(
                 definition,
-                "a studied requirement has one `require constraint`",
+                "a studied requirement states at least one `require constraint`",
             ));
-        };
+        }
         let unsupported = |at: ObjId| {
             self.nav.error(
                 at,
                 format!(
-                    "expected `{TIME_WHEN}(…)`, `{VALUE_AT_END}(…)`, `{MINIMUM_OF}(…)` or `{MAXIMUM_OF}(…)` compared by `>=` or `<=` with an attribute; a requirement with no measure of a run is not studied here"
+                    "expected `{TIME_WHEN}(…)`, `{VALUE_AT_END}(…)`, `{MINIMUM_OF}(…)`, `{MAXIMUM_OF}(…)` or a value of the subject, compared by `>=` or `<=` with a number or an attribute of the requirement"
                 ),
             )
         };
-        let comparison = self
-            .nav
-            .result_expression(constraint)?
-            .filter(|expression| {
-                self.class_name(*expression)
-                    .is_ok_and(|class| class == "OperatorExpression")
-            })
-            .ok_or_else(|| unsupported(constraint))?;
-        let operator = match self
-            .nav
-            .string(comparison, "OperatorExpression", "operator")?
-        {
-            Some(">=") => Comparison::AtLeast,
-            Some("<=") => Comparison::AtMost,
-            _ => return Err(unsupported(comparison)),
-        };
-        let [measured, limit] = self.nav.operands(comparison)?[..] else {
-            return Err(unsupported(comparison));
-        };
-        if self.class_name(measured)? != "InvocationExpression" {
-            return Err(unsupported(measured));
+        // The requirement takes part as the values its attributes state, once
+        // something reads them.
+        let mut reads_own = false;
+        let mut title = alias.clone();
+        if let Some(first) = title.get_mut(0..1) {
+            first.make_ascii_uppercase();
         }
-        let function = self
-            .nav
-            .instantiated_type(measured)?
-            .map(|function| self.declared(function, "a measure"))
-            .transpose()?
-            .ok_or_else(|| unsupported(measured))?;
-        let [argument] = self.nav.arguments(measured)?[..] else {
-            return Err(unsupported(measured));
-        };
-        // The requirement takes part as the values its attributes state.
-        binding.participants.push(Participant {
-            alias: alias.clone(),
-            kind: "sysml".into(),
-            target: qualified.clone(),
-            element: None,
-            line: 0,
-        });
-        let name = format!(
-            "{alias}{}",
-            match function.as_str() {
-                TIME_WHEN => "Seconds",
-                VALUE_AT_END => "AtEnd",
-                MINIMUM_OF => "Minimum",
-                MAXIMUM_OF => "Maximum",
-                _ => return Err(unsupported(measured)),
-            }
-        );
-        let (kind, unit) = match function.as_str() {
-            TIME_WHEN => {
-                let (watched, level, percent) = self.threshold_parts(argument)?;
-                let mut title = alias.clone();
-                if let Some(first) = title.get_mut(0..1) {
-                    first.make_ascii_uppercase();
-                }
-                let moment = format!("{title}Reached");
-                // The moment is recorded before the rules that only observe.
-                let at = binding
-                    .rules
-                    .iter()
-                    .position(|(rule, _, _)| matches!(rule, Rule::Record(_)))
-                    .unwrap_or(binding.rules.len());
-                binding.rules.insert(
-                    at,
-                    (
-                        Rule::Crossing {
-                            signal: self.watched(watched, members)?,
-                            below: Quantity {
-                                port: Port {
-                                    component: alias.clone(),
-                                    variable: self.declared(level, "a requirement attribute")?,
-                                },
-                                unit: percent.then(|| "%".to_owned()),
+        for comparison in comparisons {
+            let operator = match self
+                .nav
+                .string(comparison, "OperatorExpression", "operator")?
+            {
+                Some(">=") => Comparison::AtLeast,
+                Some("<=") => Comparison::AtMost,
+                _ => return Err(unsupported(comparison)),
+            };
+            let [measured, limit] = self.nav.operands(comparison)?[..] else {
+                return Err(unsupported(comparison));
+            };
+            let function = if self.class_name(measured)? == "InvocationExpression" {
+                let function = self
+                    .nav
+                    .instantiated_type(measured)?
+                    .map(|function| self.declared(function, "a measure"))
+                    .transpose()?
+                    .ok_or_else(|| unsupported(measured))?;
+                let [argument] = self.nav.arguments(measured)?[..] else {
+                    return Err(unsupported(measured));
+                };
+                Some((function, argument))
+            } else {
+                None
+            };
+            let (suffix, kind, unit) = match &function {
+                Some((function, argument)) if function == TIME_WHEN => {
+                    let (watched, level, percent, rising) = self.threshold_parts(*argument)?;
+                    let taken = |moment: &str| {
+                        binding.rules.iter().any(|(rule, _, _)| {
+                            matches!(rule, Rule::Crossing { then: Then::Record(label), .. } if label == moment)
+                        })
+                    };
+                    let mut moment = format!("{title}Reached");
+                    let mut count = 1;
+                    while taken(&moment) {
+                        count += 1;
+                        moment = format!("{title}Reached{count}");
+                    }
+                    reads_own = true;
+                    let rule = Rule::Crossing {
+                        signal: self.subject_value(watched, members, subject, binding)?,
+                        level: Quantity {
+                            port: Port {
+                                component: alias.clone(),
+                                variable: self.declared(level, "a requirement attribute")?,
                             },
-                            then: Then::Record(moment.clone()),
+                            unit: percent.then(|| "%".to_owned()),
                         },
-                        0,
-                        0,
-                    ),
-                );
-                binding.rule_elements.insert(at, Some(qualified.clone()));
-                (MeasureKind::TimeOf(moment), Some("s"))
+                        rising,
+                        then: Then::Record(moment.clone()),
+                    };
+                    // The moment is recorded before the rules that only observe.
+                    let at = binding
+                        .rules
+                        .iter()
+                        .position(|(rule, _, _)| matches!(rule, Rule::Record(_)))
+                        .unwrap_or(binding.rules.len());
+                    binding.rules.insert(at, (rule, 0, 0));
+                    binding.rule_elements.insert(at, Some(qualified.clone()));
+                    ("Seconds", MeasureKind::TimeOf(moment), Some("s"))
+                }
+                Some((function, argument)) => {
+                    let port = self.subject_value(*argument, members, subject, binding)?;
+                    match function.as_str() {
+                        VALUE_AT_END => ("AtEnd", MeasureKind::At(port, None), None),
+                        MINIMUM_OF => ("Minimum", MeasureKind::Minimum(port), None),
+                        MAXIMUM_OF => ("Maximum", MeasureKind::Maximum(port), None),
+                        _ => return Err(unsupported(measured)),
+                    }
+                }
+                // A value with no measure around it holds throughout the run:
+                // never below the limit, or never above it.
+                None => {
+                    let port = self
+                        .subject_value(measured, members, subject, binding)
+                        .map_err(|_| unsupported(measured))?;
+                    match operator {
+                        Comparison::AtLeast => ("Minimum", MeasureKind::Minimum(port), None),
+                        Comparison::AtMost => ("Maximum", MeasureKind::Maximum(port), None),
+                    }
+                }
+            };
+            let mut name = format!("{alias}{suffix}");
+            let mut count = 1;
+            while binding
+                .study
+                .measures
+                .iter()
+                .any(|measure| measure.name == name)
+            {
+                count += 1;
+                name = format!("{alias}{suffix}{count}");
             }
-            VALUE_AT_END => (
-                MeasureKind::At(self.watched(argument, members)?, None),
-                None,
-            ),
-            MINIMUM_OF => (MeasureKind::Minimum(self.watched(argument, members)?), None),
-            _ => (MeasureKind::Maximum(self.watched(argument, members)?), None),
-        };
-        binding.study.measures.push(Measure {
-            name: name.clone(),
-            kind,
-            unit: unit.map(str::to_owned),
-            line: 0,
-        });
-        binding.study.requirements.push(Requirement {
-            measure: name,
-            comparison: operator,
-            limit: self.limit(limit, &alias, unit)?,
-            element: Some(qualified),
-            line: 0,
-        });
+            let (limit, own) = self.limit(limit, &alias, unit)?;
+            reads_own |= own;
+            binding.study.measures.push(Measure {
+                name: name.clone(),
+                kind,
+                unit: unit.map(str::to_owned),
+                line: 0,
+            });
+            binding.study.requirements.push(Requirement {
+                measure: name,
+                comparison: operator,
+                limit,
+                element: Some(qualified.clone()),
+                line: 0,
+            });
+        }
+        if reads_own {
+            // Before a subject that joined for this requirement, so that the
+            // participants stay in the order the model names them.
+            binding.participants.push(Participant {
+                alias,
+                kind: "sysml".into(),
+                target: qualified,
+                element: None,
+                line: 0,
+            });
+        }
         Ok(())
     }
 
     /// Read one case: a part typed by the subject's definition whose nested
     /// redefinitions give participants other values.
-    fn compose_case(&self, case: ObjId, members: &[Member]) -> Result<Case, EvalError> {
-        let mut overrides = Vec::new();
+    fn compose_case(
+        &self,
+        case: ObjId,
+        members: &[Member],
+        subject: &Subject,
+        binding: &mut Binding,
+    ) -> Result<Case, EvalError> {
+        let mut overrides: Vec<(Port, f64)> = Vec::new();
+        let own = self.nav.owned_features(subject.definition)?;
         for rel in self.nav.relationships(case)? {
             for inner in self.nav.owned(rel)? {
                 if matches!(
@@ -584,13 +798,28 @@ impl Evaluator<'_> {
                     continue;
                 }
                 let redefined = self.nav.generals(inner)?;
+                // A value of the subject itself.
+                if self.class_name(inner)? == "AttributeUsage"
+                    && let [original] = redefined[..]
+                    && own.contains(&original)
+                {
+                    self.subject_takes_part(subject, binding)?;
+                    overrides.push((
+                        Port {
+                            component: subject.alias.clone(),
+                            variable: self.declared(original, "the redefined attribute")?,
+                        },
+                        self.stated_number(inner, case)?,
+                    ));
+                    continue;
+                }
                 let Some(member) = members
                     .iter()
                     .find(|member| redefined.contains(&member.usage))
                 else {
                     return Err(self.nav.error(
                         inner,
-                        "a case redefines parts or state usages of the composed definition",
+                        "a case redefines parts, state usages or attributes of the composed definition",
                     ));
                 };
                 for rel in self.nav.relationships(inner)? {
@@ -621,6 +850,49 @@ impl Evaluator<'_> {
         })
     }
 
+    /// For each case, the values of the subject's own attributes that the
+    /// case changes without redefining them: one computed from a value the
+    /// case does redefine. The language evaluates each in the case.
+    fn derived_case_values(
+        &self,
+        cases: &[ObjId],
+        subject: &Subject,
+        binding: &mut Binding,
+    ) -> Result<(), EvalError> {
+        if !binding
+            .participants
+            .iter()
+            .any(|participant| participant.alias == subject.alias)
+        {
+            return Ok(());
+        }
+        let number = |attribute: ObjId, owner: ObjId| self.stated_number(attribute, owner).ok();
+        for (case, stated) in cases.iter().zip(&mut binding.study.cases) {
+            for attribute in self.nav.owned_features(subject.definition)? {
+                if self.class_name(attribute)? != "AttributeUsage"
+                    || self.nav.feature_value(attribute)?.is_none()
+                {
+                    continue;
+                }
+                let port = Port {
+                    component: subject.alias.clone(),
+                    variable: self.declared(attribute, "an attribute of the subject")?,
+                };
+                if stated.overrides.iter().any(|(known, _)| *known == port) {
+                    continue;
+                }
+                if let (Some(declared), Some(here)) = (
+                    number(attribute, subject.definition),
+                    number(attribute, *case),
+                ) && declared != here
+                {
+                    stated.overrides.push((port, here));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// The feature of an element with a given name: one it declares, or one
     /// it has from its types. This is how a component's variable finds the
     /// model element it realises.
@@ -637,6 +909,19 @@ impl Evaluator<'_> {
         Ok(None)
     }
 
+    /// Whether a definition has parts or state usages of its own, which is
+    /// what a composition is generated from.
+    pub fn has_parts(&self, definition: ObjId) -> Result<bool, EvalError> {
+        for rel in self.nav.relationships(definition)? {
+            for member in self.nav.owned(rel)? {
+                if matches!(self.class_name(member)?, "PartUsage" | "StateUsage") {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
     /// Generate a binding from a part definition, or a binding with a study
     /// from an analysis case definition. The binding has been printed and
     /// read back, so its rules are on the lines of its text.
@@ -645,6 +930,7 @@ impl Evaluator<'_> {
             "PartDefinition" => self.compose_parts(root)?.0,
             "AnalysisCaseDefinition" => {
                 let mut subject = None;
+                let mut subject_name = None;
                 let mut duration = None;
                 let mut satisfied = Vec::new();
                 let mut cases = Vec::new();
@@ -653,6 +939,7 @@ impl Evaluator<'_> {
                         match (self.class_name(rel)?, self.class_name(member)?) {
                             ("SubjectMembership", _) => {
                                 subject = self.typed_by(member, "PartDefinition")?;
+                                subject_name = Some(self.declared(member, "the subject")?);
                             }
                             (_, "AttributeUsage")
                                 if self.nav.string(member, "Element", "declaredName")?
@@ -688,17 +975,23 @@ impl Evaluator<'_> {
                         "a study needs `attribute duration` with a value, in seconds",
                     ));
                 }
+                let subject = Subject {
+                    definition: subject,
+                    alias: subject_name.unwrap_or_else(|| "subject".into()),
+                };
                 for satisfy in satisfied {
-                    self.compose_requirement(satisfy, &members, &mut binding)?;
+                    self.compose_requirement(satisfy, &members, &subject, &mut binding)?;
                 }
-                for case in cases {
-                    if self.typed_by(case, "PartDefinition")? != Some(subject) {
+                for case in &cases {
+                    if self.typed_by(*case, "PartDefinition")? != Some(subject.definition) {
                         return Err(self
                             .nav
-                            .error(case, "a case is a part typed by the subject's definition"));
+                            .error(*case, "a case is a part typed by the subject's definition"));
                     }
-                    binding.study.cases.push(self.compose_case(case, &members)?);
+                    let case = self.compose_case(*case, &members, &subject, &mut binding)?;
+                    binding.study.cases.push(case);
                 }
+                self.derived_case_values(&cases, &subject, &mut binding)?;
                 binding
             }
             _ => {

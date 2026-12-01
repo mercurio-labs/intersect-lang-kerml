@@ -48,6 +48,7 @@ const USAGE: &str = "usage:
   intersect compose --pack PACK --root QNAME [--out FILE.bind] [OPTIONS] FILE...
   intersect run --pack PACK --root QNAME [--until SECONDS] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
   intersect verify --pack PACK --root QNAME [--report REPORT.json|.xml] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
+  intersect rerun --pack PACK --recorded TRACE.json [--tolerance RELATIVE] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
 FILE is a .kerml or .sysml file or a project archive (.kpar).
 options:
   --library DIR|KPAR  standard library sources (when the pack has no usable snapshot): a
@@ -106,7 +107,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         Some("info") => Command::Info,
         Some("eval") => Command::Eval,
         Some("analyze") => Command::Analyze,
-        Some("bind" | "compose" | "run" | "verify") => Command::Bind,
+        Some("bind" | "compose" | "run" | "verify" | "rerun") => Command::Bind,
         Some("--help" | "-h" | "help") | None => return Err(USAGE.into()),
         Some(other) => return Err(format!("unknown command '{other}'\n{USAGE}")),
     };
@@ -137,6 +138,7 @@ fn options(args: &[String]) -> Result<Options, String> {
             binding::Arguments::for_action(match word {
                 Some("compose") => binding::Action::Compose,
                 Some("verify") => binding::Action::Verify,
+                Some("rerun") => binding::Action::Rerun,
                 _ => binding::Action::Run,
             })
         }),
@@ -161,7 +163,8 @@ fn options(args: &[String]) -> Result<Options, String> {
                     .ok_or_else(|| format!("{arg} requires the analyze command"))?;
                 analysis.set(arg, value(arg)?)?;
             }
-            "--binding" | "--root" | "--catalog" | "--until" | "--fmu-python" | "--report" => {
+            "--binding" | "--root" | "--catalog" | "--until" | "--fmu-python" | "--report"
+            | "--recorded" | "--tolerance" => {
                 let binding = options
                     .binding
                     .as_mut()

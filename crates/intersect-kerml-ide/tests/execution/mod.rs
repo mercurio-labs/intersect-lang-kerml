@@ -387,9 +387,10 @@ fn an_unsupported_construct_is_refused_by_name_rather_than_dropped() -> Result<(
     let site = &catalog["sites"][0];
     assert_eq!(site["supported"], false, "{catalog}");
     assert!(
-        site["message"].as_str().is_some_and(
-            |message| message.contains("nested states, attributes and other actions are not")
-        ),
+        site["message"]
+            .as_str()
+            .is_some_and(|message| message
+                .contains("a state that holds states needs `entry; then <state>;`")),
         "{site}"
     );
     assert!(
@@ -398,7 +399,7 @@ fn an_unsupported_construct_is_refused_by_name_rather_than_dropped() -> Result<(
             "execution/lower",
             json!({"revision":1,"id":site["id"]})
         )
-        .is_err_and(|message| message.contains("other actions are not"))
+        .is_err_and(|message| message.contains("a state that holds states needs"))
     );
     Ok(())
 }
@@ -729,7 +730,7 @@ fn what_the_generator_does_not_read_is_refused_by_name() -> Result<(), String> {
         "ReserveStation::ReserveStudy",
     )?;
     assert!(
-        timeless.contains("a requirement with no measure of a run is not studied here"),
+        timeless.contains("or a value of the subject, compared by `>=` or `<=`"),
         "{timeless}"
     );
     // Something that is neither a part definition nor an analysis case.
@@ -737,6 +738,184 @@ fn what_the_generator_does_not_read_is_refused_by_name() -> Result<(), String> {
     assert!(
         other.contains("generated from a part definition or an analysis case definition"),
         "{other}"
+    );
+    Ok(())
+}
+
+const LAYERS: &str = "package Layers {
+    item def Go;
+    item def Stop;
+    item def Next;
+    state def Machine {
+        entry; then Off;
+        state Off;
+        state On {
+            entry; then Warm;
+            state Warm;
+            state Hot;
+            transition heat first Warm accept Next then Hot;
+            transition cool first Hot accept Stop then Warm;
+        }
+        transition on first Off accept Go then On;
+        transition off first On accept Stop then Off;
+    }
+}";
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn a_state_that_holds_states_runs_as_its_innermost_states() -> Result<(), String> {
+    let uri = "file:///layers.sysml";
+    let mut host = analyzed(uri, LAYERS)?;
+    let (lowered, mut machine) = lowered_component(&mut host, uri)?;
+    let chart = &lowered["input"]["chart"];
+    assert_eq!(chart["initial"], "Off");
+    // The hierarchy is handed to the engine as the model states it.
+    assert_eq!(
+        chart["states"],
+        json!([
+            {"id":"Off"},
+            {"id":"On","initial":"Warm"},
+            {"id":"Warm","parent":"On"},
+            {"id":"Hot","parent":"On"},
+        ])
+    );
+    assert_eq!(
+        chart["transitions"],
+        json!([
+            {"id":"heat","from":"Warm","event":"Next","to":"Hot"},
+            {"id":"cool","from":"Hot","event":"Stop","to":"Warm"},
+            {"id":"on","from":"Off","event":"Go","to":"On"},
+            {"id":"off","from":"On","event":"Stop","to":"Off"},
+        ])
+    );
+    // `state` is the innermost active state, so `On` is not one of its values.
+    let state = machine
+        .describe()
+        .variable("state")
+        .ok_or("state is declared")?;
+    assert_eq!(
+        json!(state.value_type),
+        json!({"enum":["Off","Warm","Hot"]})
+    );
+    assert_eq!(state.value_elements.len(), 3);
+
+    machine.initialize(0).map_err(|e| e.to_string())?;
+    let mut observed = Vec::new();
+    for event in ["Go", "Next", "Stop", "Stop", "Next"] {
+        let delivery = machine.deliver(event).map_err(|e| e.to_string())?;
+        let values = machine.get(&["state"]).map_err(|e| e.to_string())?;
+        observed.push((delivery == Delivery::Applied, values["state"].clone()));
+    }
+    // Entering `On` enters `Warm`. In `Hot`, `Stop` is taken by `cool`
+    // before `off` is considered; in `Warm` it is `off` that takes it.
+    assert_eq!(
+        observed,
+        [
+            (true, json!("Warm")),
+            (true, json!("Hot")),
+            (true, json!("Warm")),
+            (true, json!("Off")),
+            (false, json!("Off")),
+        ]
+    );
+    Ok(())
+}
+
+/// The wider study example: states within a state, a condition met from
+/// below, requirements with several comparisons, and a value that never
+/// changes.
+const SOLAR: &str = include_str!("../../../../docs/examples/study-solar/station.sysml");
+const SOLAR_BINDING: &str = include_str!("../../../../docs/examples/study-solar/SolarStudy.bind");
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn a_wider_study_composes_to_the_binding_its_example_keeps() -> Result<(), String> {
+    let mut host = analyzed("file:///station.sysml", SOLAR)?;
+    let text = composed(&mut host, "SolarStation::SolarStudy")?;
+    assert_eq!(text, SOLAR_BINDING);
+    for line in [
+        // A condition met from below, on a transition out of a state that holds states.
+        "    when battery.charge crosses above manager.resumePercent %\n        send resume to manager for \"SolarStation::PowerManager::resume\"",
+        // A transition within such a state is named where it lies.
+        "send shed to manager for \"SolarStation::PowerManager::Conserving::shed\"",
+        // `Saving` says nothing itself and takes what `Conserving` says.
+        "        Saving gives manager.savingWatts\n        Standby gives manager.standbyWatts",
+        // Two comparisons joined by `and`, each held throughout the run.
+        "    measure bandMinimum is minimum of battery.charge\n    measure bandMaximum is maximum of battery.charge",
+        "    require bandMinimum at least band.floorPercent % for \"SolarStation::ChargeBand\"\n    require bandMaximum at most band.ceilingPercent % for \"SolarStation::ChargeBand\"",
+        // A value of the subject itself, compared with a number.
+        "    station is sysml \"SolarStation::Station\"",
+        "    require massMaximum at most 12 for \"SolarStation::MassBudget\"",
+        // The case states one value; the language evaluates the one computed from it.
+        "    case heavy { station.batteryMass is 11 station.totalMass is 13.5 }",
+    ] {
+        assert!(text.contains(line), "missing {line:?} in\n{text}");
+    }
+    // The host says what a binding can be generated from: the study, and the
+    // one part definition that has parts.
+    let roots = request(&mut host, "execution/roots", json!({"revision":1}))?;
+    let listed = roots["roots"]
+        .as_array()
+        .ok_or("Missing roots")?
+        .iter()
+        .map(|root| {
+            (
+                root["target"].as_str().unwrap_or_default(),
+                root["kind"].as_str().unwrap_or_default(),
+                root["supported"] == true,
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        listed,
+        [
+            ("SolarStation::Station", "composition", true),
+            ("SolarStation::SolarStudy", "study", true),
+        ]
+    );
+    assert_eq!(
+        roots["roots"][1]["cases"],
+        json!(["clear", "overcast", "heavy"])
+    );
+    assert_eq!(roots["roots"][1]["requirements"], 4);
+    // A requirement that reads none of its own values does not take part.
+    assert!(!text.contains("mass is sysml"), "{text}");
+
+    let refused = |source: String| -> Result<String, String> {
+        let mut host = analyzed("file:///station.sysml", &source)?;
+        composed(&mut host, "SolarStation::SolarStudy")
+            .err()
+            .ok_or_else(|| "the model should be refused".to_owned())
+    };
+    // A comparison the generator cannot judge is named, not dropped.
+    let strict = refused(SOLAR.replace("station.totalMass <= 12.0", "station.totalMass < 12.0"))?;
+    assert!(strict.contains("compared by `>=` or `<=`"), "{strict}");
+    let joined = refused(SOLAR.replace(
+        "station.battery.charge >= floorPercent / 100 and",
+        "station.battery.charge >= floorPercent / 100 or",
+    ))?;
+    assert!(joined.contains("compared by `>=` or `<=`"), "{joined}");
+    // A definition that cannot be read in full is still listed, with the reason.
+    let mut partly = analyzed(
+        "file:///station.sysml",
+        &SOLAR.replace("station.totalMass <= 12.0", "station.totalMass < 12.0"),
+    )?;
+    let roots = request(&mut partly, "execution/roots", json!({"revision":1}))?;
+    assert_eq!(roots["roots"][0]["supported"], true, "{roots}");
+    assert_eq!(roots["roots"][1]["supported"], false, "{roots}");
+    assert!(
+        roots["roots"][1]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("compared by `>=` or `<=`")),
+        "{roots}"
+    );
+    let assumed = refused(SOLAR.replace(
+        "require constraint { station.totalMass <= 12.0 }",
+        "assume constraint { station.totalMass <= 12.0 }",
+    ))?;
+    assert!(
+        assumed.contains("an assumed constraint is not studied"),
+        "{assumed}"
     );
     Ok(())
 }

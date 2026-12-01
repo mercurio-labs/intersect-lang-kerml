@@ -1,0 +1,44 @@
+binding SolarStudy {
+    battery is component "catalog:SolarBattery" for "SolarStation::Station::battery"
+    load is component "catalog:Load" for "SolarStation::Station::load"
+    manager is sysml "SolarStation::PowerManager" for "SolarStation::Station::manager"
+    band is sysml "SolarStation::ChargeBand"
+    recovery is sysml "SolarStation::Recovery"
+    station is sysml "SolarStation::Station"
+
+    when battery.charge crosses below manager.criticalPercent %
+        send shed to manager for "SolarStation::PowerManager::Conserving::shed"
+
+    when battery.charge crosses below manager.conservePercent %
+        send conserve to manager for "SolarStation::PowerManager::conserve"
+
+    when battery.charge crosses above manager.resumePercent %
+        send resume to manager for "SolarStation::PowerManager::resume"
+
+    set load.requestedPower from manager.state {
+        Normal gives manager.normalWatts
+        Saving gives manager.savingWatts
+        Standby gives manager.standbyWatts
+    } for "SolarStation::Station::command"
+    connect load.actualPower to battery.loadPower for "SolarStation::Station::supply"
+
+    when battery.charge crosses above recovery.resumePercent %
+        record RecoveryReached for "SolarStation::Recovery"
+
+    record battery.charge, load.actualPower, manager.state every 1 s
+    record each transition
+
+    run until 600 s
+    measure bandMinimum is minimum of battery.charge
+    measure bandMaximum is maximum of battery.charge
+    measure recoverySeconds is time of RecoveryReached in s
+    measure massMaximum is maximum of station.totalMass
+    require bandMinimum at least band.floorPercent % for "SolarStation::ChargeBand"
+    require bandMaximum at most band.ceilingPercent % for "SolarStation::ChargeBand"
+    require recoverySeconds at most recovery.latestSeconds s for "SolarStation::Recovery"
+    require massMaximum at most 12 for "SolarStation::MassBudget"
+
+    case clear
+    case overcast { battery.solarPower is 5 }
+    case heavy { station.batteryMass is 11 station.totalMass is 13.5 }
+}
