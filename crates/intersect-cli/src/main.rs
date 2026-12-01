@@ -32,6 +32,10 @@ const STACK: usize = 64 * 1024 * 1024;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // The pack tool has its own arguments, worker thread and exit codes.
+    if args.first().map(String::as_str) == Some("pack") {
+        return intersect_kerml_pack::run_args(&args[1..]);
+    }
     let worker = std::thread::Builder::new()
         .stack_size(STACK)
         .spawn(move || host::run(&args));

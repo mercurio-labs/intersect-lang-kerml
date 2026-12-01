@@ -12,8 +12,9 @@ name = "intersect"
 path = "src/main.rs"
 
 [dependencies]
-# Features must match the pack builder's (`sysml_pack`): a pack keys on the
-# enabled features of the crates that built it.
+# `intersect pack` builds the pack in this same binary, so the pack and the
+# commands that read it always come from one build.
+intersect-kerml-pack = { path = "../intersect-kerml-pack" }
 intersect-model.workspace = true
 intersect-run-catalog.workspace = true
 # Durable element keys, the same ones a diagram's symbols carry.
