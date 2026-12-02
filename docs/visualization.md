@@ -19,6 +19,29 @@ to restrict its named-element presentation projection to project resources.
 Neither option changes parsing, linking or library visibility. Prepared command
 results preserve this projection option. Default workbench behavior is unchanged.
 
+## View functions in the pack
+
+The host compiles its SysML view functions (`assets/view-navigation.rcore` and
+the functions the view rules name) when a pack loads. That compile checks them
+against the whole SysML schema, twice, and takes far longer than the rest of
+the load: about 30 seconds of a 33 second start in a browser.
+
+A pack builder runs it once instead. `with_view_functions(pack)` (or
+`add_view_functions_to_file`) loads the pack, compiles the functions and stores
+them as the pack's optional `views/sysml-functions` part. A host that loads such
+a pack restores them. The pack tool of this repository does not call it,
+because the tool sits below this crate; a host with its own pack tool calls it
+after `build`, as Mercurio's does.
+
+The part is a cache, trusted as the rest of the pack is: host-built output read
+from a digest-checked section, never a download. Its key binds the compiler and
+the SysML program it was compiled against, and every stored function names the
+exact sources it was verified against. When any of that no longer fits (the
+view rules or `view-navigation.rcore` changed, say), the host compiles as
+before. The load result's `viewFunctions`, and `Host::view_functions`, say
+which happened: `{"origin": "pack"}`, or `{"origin": "compiled"}` with a
+`reason` when a part was present and unusable.
+
 ## Supported profile
 
 The real compiled fixture uses native SysML view definitions/usages, viewpoint

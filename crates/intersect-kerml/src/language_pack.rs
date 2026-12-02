@@ -109,6 +109,16 @@ pub use component_cache::{
     without_standard_component_part,
 };
 
+/// Optional host-built cache of the SysML view functions a host compiled
+/// against the SysML program. This crate keys and stores it; the host that
+/// owns the functions writes and reads the payload.
+pub const VIEW_FUNCTIONS_SECTION: &str = "views/sysml-functions";
+#[path = "language_pack_views.rs"]
+mod view_functions;
+pub use view_functions::{
+    pack_view_functions_payload, with_view_functions_part, without_view_functions_part,
+};
+
 /// The pack's language identity.
 pub const LANGUAGE: &str = "org.omg.sysml.kerml+sysml";
 /// The recipe name and version written into every pack.
@@ -951,7 +961,8 @@ pub fn check_pack(pack: &LanguagePack, roles: &[ProgramRole]) -> Result<(), Stri
 /// The manifest checks that hold for every part alike: language, no layered
 /// dependencies, known hooks, and exactly this recipe's parts and sections in
 /// pack order, plus at most the optional prepared-library part
-/// (`LIBRARY_SECTION`, decision D10). The KerML bindings part
+/// (`LIBRARY_SECTION`, decision D10) and the two optional host caches
+/// (`STANDARD_COMPONENT_SECTION`, `VIEW_FUNCTIONS_SECTION`). The KerML bindings part
 /// (`BINDINGS_SECTION`) may be absent, part and section together
 /// (`without_kerml_bindings`): the pack of a host that runs only the combined
 /// KerML+SysML bindings; `load_pack_bindings` refuses such a pack. Unlike `check_pack` it does not compare
@@ -981,20 +992,40 @@ fn check_layout(manifest: &PackManifest) -> Result<(), String> {
     {
         return refuse("standard component dependency");
     }
+    if manifest
+        .parts
+        .iter()
+        .any(|p| p.name == VIEW_FUNCTIONS_SECTION)
+        != manifest
+            .sections
+            .iter()
+            .any(|s| s.name == VIEW_FUNCTIONS_SECTION)
+    {
+        return refuse("view functions layout");
+    }
     let expected: Vec<_> = PARTS.iter().map(|part| part.name()).collect();
     // The optional library part sorts before the programs; the recipe
-    // checks it apart (`pack_library_payload`).
+    // checks it apart (`pack_library_payload`). The optional caches are
+    // checked by their own readers.
+    let optional = |name: &str| {
+        [
+            LIBRARY_SECTION,
+            STANDARD_COMPONENT_SECTION,
+            VIEW_FUNCTIONS_SECTION,
+        ]
+        .contains(&name)
+    };
     let parts: Vec<_> = manifest
         .parts
         .iter()
         .map(|part| part.name.as_str())
-        .filter(|name| *name != LIBRARY_SECTION && *name != STANDARD_COMPONENT_SECTION)
+        .filter(|name| !optional(name))
         .collect();
     let sections: Vec<_> = manifest
         .sections
         .iter()
         .map(|section| section.name.as_str())
-        .filter(|name| *name != LIBRARY_SECTION && *name != STANDARD_COMPONENT_SECTION)
+        .filter(|name| !optional(name))
         .collect();
     if parts != sections {
         return refuse("part layout");
@@ -1009,6 +1040,77 @@ fn check_layout(manifest: &PackManifest) -> Result<(), String> {
         return refuse("part layout");
     }
     Ok(())
+}
+
+/// `pack` with its optional binary part `name` removed, and `added` (that
+/// part's entry and payload, stored with `kind`) put in its place when given.
+/// Every other part and section is kept byte for byte.
+fn replace_optional_part(
+    pack: &LanguagePack,
+    name: &str,
+    kind: &str,
+    added: Option<(PackPart, Vec<u8>)>,
+) -> Result<Vec<u8>, String> {
+    use intersect_model::definitions::pack::PackSectionEncoding;
+    check_layout(pack.manifest())?;
+    let manifest = pack.manifest();
+    let mut parts: Vec<_> = manifest
+        .parts
+        .iter()
+        .filter(|p| p.name != name)
+        .cloned()
+        .collect();
+    if let Some((part, _)) = &added {
+        parts.push(part.clone());
+    }
+    let mut builder = PackBuilder::new(PackHeader {
+        language: manifest.language.clone(),
+        recipe: manifest.recipe.clone(),
+        compiler: manifest.compiler.clone(),
+        recipe_constants: manifest.recipe_constants.clone(),
+        inputs: manifest.inputs.clone(),
+        parts,
+        requires_hooks: manifest.requires_hooks.clone(),
+        depends_on: manifest.depends_on.clone(),
+    });
+    for section in &manifest.sections {
+        if section.name == name {
+            continue;
+        }
+        let bytes = pack
+            .required_section(&section.name)
+            .map_err(|e| e.to_string())?
+            .to_vec();
+        builder = match section.encoding {
+            PackSectionEncoding::Binary => builder.binary_section(
+                section.name.clone(),
+                section.kind.clone(),
+                section.flags,
+                bytes,
+                section.part_digest.clone(),
+                section.output_digest.clone(),
+            ),
+            _ => builder.section(
+                section.name.clone(),
+                section.kind.clone(),
+                section.flags,
+                bytes,
+                section.part_digest.clone(),
+                section.output_digest.clone(),
+            ),
+        };
+    }
+    if let Some((part, payload)) = added {
+        builder = builder.binary_section(
+            name,
+            kind,
+            PackSectionFlags::REQUIRED,
+            payload,
+            part.input_digest,
+            part.output_digest,
+        );
+    }
+    builder.build().map_err(|e| e.to_string())
 }
 
 /// The manifest entry of `part` equals the recomputed one (part key,

@@ -608,3 +608,82 @@ fn requirements_table_shows_each_requirement_short_name() -> Result<(), String> 
     assert_eq!(identifiers, ["R1", "R2"], "{grid}");
     Ok(())
 }
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn view_functions_stored_in_the_pack_are_restored_and_draw_the_same() -> Result<(), String> {
+    use intersect_kerml::language_pack;
+    use intersect_kerml_ide::{ViewFunctionsReport, with_view_functions};
+    use intersect_model::definitions::pack::LanguagePack;
+    let path = std::env::var("INTERSECT_IDE_TEST_PACK").map_err(|e| e.to_string())?;
+    let pack = std::fs::read(path).map_err(|e| e.to_string())?;
+    let text = "package Showcase {\n    part def Engine;\n    part def Vehicle { part engine : Engine; }\n}\npackage ShowcaseRequirements {\n    private import StandardViewDefinitions::GridView;\n    requirement <R1> brakingDistance;\n    view requirements : GridView { expose brakingDistance; }\n}\npackage ShowcaseViews {\n    private import StandardViewDefinitions::*;\n    view parts : GeneralView { expose Showcase::*; }\n}\n";
+    // Everything a host shows for one project: its analysis and every view's scene.
+    let draw = |host: &mut Host| -> Result<Vec<Value>, String> {
+        let analysis = request(
+            host,
+            "workspace/analyze",
+            json!({"revision":1,"sources":[{"uri":"file:///showcase.sysml","text":text}]}),
+        )?;
+        assert_eq!(analysis["clean"], true, "{analysis}");
+        let views = host.view_catalog(1)?.views;
+        assert_eq!(views.len(), 2);
+        let mut drawn = vec![analysis];
+        for view in views {
+            drawn.push(request(
+                host,
+                "views/scene",
+                json!({"revision":1,"viewKey":view.key}),
+            )?);
+        }
+        Ok(drawn)
+    };
+    let load = |bytes: &[u8]| -> Result<(Host, Value), String> {
+        let mut host = Host::default();
+        let info = host.load_pack_for_analysis(bytes.to_vec())?;
+        assert_eq!(info["viewFunctions"], host.view_functions());
+        Ok((host, info["viewFunctions"].clone()))
+    };
+    assert_eq!(Host::default().view_functions(), Value::Null);
+    // The test pack carries no view functions, so its host compiles them.
+    let (mut compiled, origin) = load(&pack)?;
+    assert_eq!(origin, json!({"origin":"compiled"}));
+    let expected = draw(&mut compiled)?;
+    drop(compiled);
+
+    let (stored, report) = with_view_functions(pack.clone())?;
+    assert!(
+        matches!(report, ViewFunctionsReport::Stored(size) if size > 0),
+        "{report:?}"
+    );
+    let (mut restored, origin) = load(&stored)?;
+    assert_eq!(origin, json!({"origin":"pack"}));
+    assert_eq!(draw(&mut restored)?, expected);
+    drop(restored);
+    // An embedder that hashes the sections itself is given the new one too.
+    let sections = Host::pack_sections(&stored)?;
+    assert!(
+        sections
+            .as_array()
+            .ok_or("No sections")?
+            .iter()
+            .any(|section| section["name"] == language_pack::VIEW_FUNCTIONS_SECTION),
+        "{sections}"
+    );
+    // Storing them again changes nothing.
+    let (again, report) = with_view_functions(stored.clone())?;
+    assert_eq!(report, ViewFunctionsReport::Kept);
+    assert!(again == stored);
+
+    // The part is a cache: one this host cannot read is set aside with its
+    // reason, and the pack loads and draws as before.
+    let read = LanguagePack::read(stored).map_err(|e| e.to_string())?;
+    let unreadable = language_pack::with_view_functions_part(&read, b"{}".to_vec())?;
+    let (mut recompiled, origin) = load(&unreadable)?;
+    assert_eq!(origin["origin"], "compiled", "{origin}");
+    assert!(origin["reason"].is_string(), "{origin}");
+    assert_eq!(draw(&mut recompiled)?, expected);
+    // Removing the part gives back the pack it was added to.
+    assert!(language_pack::without_view_functions_part(&read)? == pack);
+    Ok(())
+}

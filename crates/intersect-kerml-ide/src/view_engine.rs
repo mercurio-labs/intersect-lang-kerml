@@ -225,12 +225,17 @@ pub(super) fn host(
         }
     };
     let metamodel = loaded.session.frozen_metamodel()?;
-    let mut host = intersect_view_host::Host::from_prepared(
+    let saved = loaded
+        .saved_view_functions
+        .take()
+        .and_then(|offered| offered.ok());
+    let mut host = intersect_view_host::Host::from_prepared_with_saved_functions(
         definition,
         Box::new(Definition(loaded.clone())),
         metamodel,
         Box::new(Loader { loaded, project }),
         Box::new(crate::view_commands::Commands),
+        saved,
     )?
     .with_model_views(Box::new(Catalog(canonical)));
     let initialized =
