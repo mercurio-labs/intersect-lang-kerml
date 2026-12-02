@@ -36,9 +36,11 @@ mod evaluation;
 mod execution;
 mod navigation;
 mod view_commands;
+mod view_functions;
 mod view_loading;
 #[path = "view_engine.rs"]
 mod views;
+pub use view_functions::{ViewFunctionsReport, add_view_functions_to_file, with_view_functions};
 
 struct Observer;
 impl InvocationObserver for Observer {
@@ -53,6 +55,8 @@ pub struct Host {
     loaded: Option<Rc<Loaded>>,
     views: Option<intersect_view_host::Host>,
     view_presentation_fingerprint: String,
+    /// How the loaded pack's view functions were obtained.
+    view_functions: view_functions::Origin,
     /// Shipped package identities whose saved layouts this package accepts, oldest first.
     shipped_view_presentation_fingerprints: Vec<String>,
     project: Rc<RefCell<view_loading::ProjectEnvironment>>,
@@ -74,6 +78,8 @@ struct Loaded {
     library: Model,
     texts: BTreeMap<String, String>,
     identity: String,
+    /// The pack's saved view functions, until the view host takes them.
+    saved_view_functions: std::cell::Cell<Option<view_functions::Offered>>,
     #[cfg(feature = "components")]
     library_info: Value,
     #[cfg(feature = "components")]
@@ -204,11 +210,21 @@ impl Host {
         digests: &BTreeMap<String, String>,
         progress: &mut dyn FnMut(&'static str),
     ) -> Result<Value, String> {
-        let (loaded, result) = Loaded::from_pack(bytes, include_library_nodes, digests, progress)?;
+        let (loaded, mut result) =
+            Loaded::from_pack(bytes, include_library_nodes, digests, progress)?;
         progress("view-functions");
         let project = Rc::new(RefCell::new(view_loading::ProjectEnvironment::default()));
+        let refused = match loaded.saved_view_functions.take() {
+            Some(Err(reason)) => Some(reason),
+            offered => {
+                loaded.saved_view_functions.set(offered);
+                None
+            }
+        };
         let (views, view_presentation_fingerprint, shipped_view_presentation_fingerprints) =
             views::host(loaded.clone(), project.clone())?;
+        self.view_functions = view_functions::origin(views.view_function_origin(), refused);
+        result["viewFunctions"] = self.view_functions.json();
         progress("publish");
         self.loaded = Some(loaded);
         self.views = Some(views);
@@ -569,6 +585,9 @@ impl Loaded {
         #[cfg(feature = "components")]
         let standard_component_payload =
             language_pack::pack_standard_component_payload(&pack, &prepared.1)?.map(<[u8]>::to_vec);
+        // Saved view functions are a cache: a part this host cannot read is
+        // set aside with its reason, and the functions are compiled.
+        let saved_view_functions = view_functions::offered(&pack);
         progress("library-tree");
         let nodes = if include_library_nodes {
             model_nodes(&prepared.0)
@@ -607,6 +626,7 @@ impl Loaded {
             library: prepared.0,
             texts,
             identity,
+            saved_view_functions: std::cell::Cell::new(saved_view_functions),
             #[cfg(feature = "components")]
             library_info,
             #[cfg(feature = "components")]
