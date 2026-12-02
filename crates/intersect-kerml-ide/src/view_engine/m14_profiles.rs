@@ -40,7 +40,7 @@ fn m14_canonical_behavior_intents() -> Result<(), String> {
             .take()
             .ok_or("No view host")?
             .with_model_views(Box::new(IntentProbe {
-                catalog: Catalog(registry),
+                catalog: Catalog(registry, Default::default()),
                 observed: observed.clone(),
             })),
     );

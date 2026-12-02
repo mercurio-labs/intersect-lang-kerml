@@ -154,7 +154,7 @@ fn qualify_navigation(sources: Vec<Value>, work: &str, work_uri: &str) -> Result
             .take()
             .ok_or("No graphical host")?
             .with_model_views(Box::new(NavigationProbe {
-                catalog: Catalog(canonical),
+                catalog: Catalog(canonical, Default::default()),
                 observed: observed.clone(),
             })),
     );

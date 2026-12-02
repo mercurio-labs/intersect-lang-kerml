@@ -75,9 +75,13 @@ impl PreparedLanguageProvider for Definition {
         self.0.session.sysml_definition()
     }
 }
+/// What each view exposes that its diagram does not draw, as one sentence by
+/// view key. The catalog writes it; a scene request reads it.
+pub(super) type LeftOut = Rc<RefCell<BTreeMap<String, String>>>;
 pub(super) fn host(
     loaded: Rc<Loaded>,
     project: Rc<RefCell<ProjectEnvironment>>,
+    left_out: LeftOut,
 ) -> Result<(intersect_view_host::Host, String, Vec<String>), String> {
     let canonical = crate::view_rendering::Registry::prepare(&loaded)?;
     let definition = {
@@ -158,7 +162,7 @@ pub(super) fn host(
                 "renderingOrigin",
                 "viewDefinitionTypes",
                 "viewHasFilters",
-                "viewHasImportedExposes",
+                "viewPublicImportExposes",
                 "viewHasAliases",
                 "ambiguous",
                 "viewOwners",
@@ -237,7 +241,7 @@ pub(super) fn host(
         Box::new(crate::view_commands::Commands),
         saved,
     )?
-    .with_model_views(Box::new(Catalog(canonical)));
+    .with_model_views(Box::new(Catalog(canonical, left_out)));
     let initialized =
         host.dispatch(json!({"method":"initialize","params":{"protocolVersion":2}}))?;
     let fingerprint = initialized["language"]["fingerprint"]
@@ -411,7 +415,70 @@ fn root_predicate(registration: &str) -> &'static str {
         _ => "supportedPartRoot",
     }
 }
-struct Catalog(crate::view_rendering::Registry);
+/// What a diagram draws, in the words of a modeller. Each phrase says what the
+/// root rule of the same registration admits.
+fn draws(registration: &str) -> &'static str {
+    match registration {
+        REQUIREMENTS_TABLE => "named requirements",
+        SEQUENCE => "one occurrence definition",
+        "sysml.compartments" | BROWSER => {
+            "packages, and parts, ports and attributes with their definitions"
+        }
+        "sysml.actionFlow" => "actions and action definitions",
+        "sysml.stateTransition" => "states and state definitions",
+        _ => "parts",
+    }
+}
+/// The kind of an element as a modeller names it: "item definition", "part".
+fn kind_words(object: ProjectObject<'_>) -> String {
+    let class = object.class_key().rsplit("::").next().unwrap_or_default();
+    let class = class.strip_suffix("Usage").unwrap_or(class);
+    let mut words = String::new();
+    for letter in class.chars() {
+        if letter.is_uppercase() && !words.is_empty() {
+            words.push(' ');
+        }
+        words.extend(letter.to_lowercase());
+    }
+    if words.is_empty() {
+        "element".into()
+    } else {
+        words
+    }
+}
+/// The exposed elements a diagram does not draw, by name and kind. A view or a
+/// connection among them is never a root and is not listed; nor is an element
+/// without a name.
+fn not_drawn(model: ProjectModel<'_>, elements: &[ProjectObject<'_>]) -> Option<String> {
+    const LISTED: usize = 8;
+    let named = elements
+        .iter()
+        .copied()
+        .filter(|e| !is(model, *e, "ViewUsage") && !is(model, *e, "ConnectionUsage"))
+        .filter_map(|e| Some((name(e)?, kind_words(e))))
+        .collect::<Vec<_>>();
+    if named.is_empty() {
+        return None;
+    }
+    // Names of one kind stand together, kinds in the order first met.
+    let mut kinds: Vec<(&str, Vec<&str>)> = Vec::new();
+    for (name, kind) in named.iter().take(LISTED) {
+        match kinds.iter_mut().find(|(k, _)| k == kind) {
+            Some((_, names)) => names.push(name),
+            None => kinds.push((kind, vec![name])),
+        }
+    }
+    let mut listed = kinds
+        .into_iter()
+        .map(|(kind, names)| format!("{} ({kind})", names.join(", ")))
+        .collect::<Vec<_>>()
+        .join("; ");
+    if named.len() > LISTED {
+        listed.push_str(&format!("; and {} more", named.len() - LISTED));
+    }
+    Some(listed)
+}
+struct Catalog(crate::view_rendering::Registry, LeftOut);
 impl ModelViews for Catalog {
     /// View usages, their rendering intent and bindings are read from the
     /// accepted model through a fixed registry; nothing else feeds the catalog.
@@ -449,6 +516,7 @@ impl ModelViews for Catalog {
     }
     fn views(&self, context: &ModelViewContext<'_>) -> Result<Vec<ModelView>, String> {
         let mut result = vec![];
+        let mut left_out = BTreeMap::new();
         for object in context.model().objects().filter(|o| {
             is(context.model(), *o, "ViewUsage") && context.editable(*o) && name(*o).is_some()
         }) {
@@ -464,23 +532,31 @@ impl ModelViews for Catalog {
             });
             if selection.is_ok() {
                 let problem = if context.boolean("viewHasFilters", object)? {
-                    Some("View filter evaluation is not qualified in this profile")
-                } else if context.boolean("viewHasImportedExposes", object)? {
-                    Some("Namespace exposes with imports are unsupported")
+                    Some("View filter evaluation is not qualified in this profile".to_owned())
+                } else if let Some(namespace) =
+                    context.elements("viewPublicImportExposes", object)?.first()
+                {
+                    Some(format!(
+                        "Namespace exposes with public imports are unsupported: {} has a public import",
+                        qualified(*namespace)
+                    ))
                 } else if context.boolean("viewHasAliases", object)? {
-                    Some("Referenced or aliased exposure is unsupported")
+                    Some("Referenced or aliased exposure is unsupported".to_owned())
                 } else if context.boolean("viewHasExplicitRelationshipExpose", object)? {
-                    Some("Explicit relationship exposes are incompatible structural roots")
+                    Some(
+                        "Explicit relationship exposes are incompatible structural roots"
+                            .to_owned(),
+                    )
                 } else if context.boolean("viewHasRecursiveExposes", object)? {
-                    Some("Recursive exposure is unsupported")
+                    Some("Recursive exposure is unsupported".to_owned())
                 } else {
                     None
                 };
                 if let Some(problem) = problem {
-                    selection = Err(problem.into());
+                    selection = Err(problem);
                 }
             }
-            let seeds = if selection.is_ok() {
+            let mut seeds = if selection.is_ok() {
                 context.elements(
                     if selection
                         .as_ref()
@@ -495,6 +571,24 @@ impl ModelViews for Catalog {
             } else {
                 vec![]
             };
+            // A view draws what its diagram can. What it exposes besides is
+            // left out and named, never dropped without a word; only a view
+            // with nothing to draw is refused.
+            let mut omitted = None;
+            if let Ok((registration, _)) = &selection {
+                let registration = *registration;
+                let mut drawn = Vec::with_capacity(seeds.len());
+                let mut rest = Vec::new();
+                for seed in seeds {
+                    if supports_root(context, registration, seed)? {
+                        drawn.push(seed);
+                    } else {
+                        rest.push(seed);
+                    }
+                }
+                seeds = drawn;
+                omitted = not_drawn(context.model(), &rest);
+            }
             if selection.as_ref().is_ok_and(|(id, _)| *id == SEQUENCE) && seeds.len() != 1 {
                 selection = Err(
                     "This SequenceView profile requires one exposed occurrence definition".into(),
@@ -502,21 +596,30 @@ impl ModelViews for Catalog {
             }
             if let Ok((registration, _)) = &selection {
                 let registration = *registration;
-                for seed in &seeds {
-                    if !supports_root(context, registration, *seed)? {
-                        selection = Err(
-                            "Exposed roots are incompatible with the selected rendering".into(),
-                        );
-                        break;
-                    }
-                    if !matches!(registration, REQUIREMENTS_TABLE | BROWSER | SEQUENCE)
-                        && context.boolean("ambiguous", *seed)?
-                    {
-                        selection =
-                            Err("Ambiguous inherited members require explicit redefinition".into());
-                        break;
+                if let (true, Some(omitted)) = (seeds.is_empty(), &omitted) {
+                    selection = Err(format!(
+                        "Nothing this view exposes can be drawn: {omitted}. This diagram draws {}",
+                        draws(registration)
+                    ));
+                } else if !matches!(registration, REQUIREMENTS_TABLE | BROWSER | SEQUENCE) {
+                    for seed in &seeds {
+                        if context.boolean("ambiguous", *seed)? {
+                            selection =
+                                Err("Ambiguous inherited members require explicit redefinition"
+                                    .into());
+                            break;
+                        }
                     }
                 }
+            }
+            if let (Ok((registration, _)), Some(omitted)) = (&selection, omitted) {
+                left_out.insert(
+                    key.clone(),
+                    format!(
+                        "Not drawn in this view: {omitted}. This diagram draws {}",
+                        draws(registration)
+                    ),
+                );
             }
             let kind = selection
                 .as_ref()
@@ -623,6 +726,7 @@ impl ModelViews for Catalog {
                 selection,
             });
         }
+        *self.1.borrow_mut() = left_out;
         Ok(result)
     }
 }
@@ -675,7 +779,7 @@ impl Host {
                 }
             }
         }
-        let response = self
+        let mut response = self
             .views
             .as_ref()
             .ok_or("Load a language pack first")?
@@ -712,6 +816,17 @@ impl Host {
                         .collect::<Vec<_>>()
                         .join("; ")
                 ));
+            }
+        }
+        // The catalog has been read for this scene, so its note is current.
+        if let Some(note) = params["viewKey"]
+            .as_str()
+            .and_then(|key| self.view_left_out.borrow().get(key).cloned())
+        {
+            match &mut response.scene {
+                intersect_views::Scene::Graph(scene) => scene.problems.push(note),
+                intersect_views::Scene::Grid(scene) => scene.problems.push(note),
+                intersect_views::Scene::LaneGraph(scene) => scene.problems.push(note),
             }
         }
         serde_json::to_value(response).map_err(|e| e.to_string())

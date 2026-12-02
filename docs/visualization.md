@@ -66,6 +66,19 @@ capabilities. [Editor services](editor-services.md) describes the ordinary
 project's contextual completion. The experimental mounted component session
 currently supplies lexical completion and reference navigation.
 
+A view draws what its diagram can. An exposed element of a kind the diagram
+does not draw is left out, and the scene's problems name it with its kind and
+say what the diagram draws; a view or a connection among the exposed elements
+is not listed. Only a view with nothing to draw is refused, with the same
+words. A root added by exploration is still refused when the diagram does not
+draw it.
+
+A namespace expose (`expose P::*`) is read as the members `P` owns. Under the
+specification an expose ignores visibility, so it would also show what `P`
+imports. This profile does not follow imports: a private import is passed over
+without a problem, which is narrower than the specification, and a namespace
+with a public import is named and its view refused.
+
 Named declaration keys use resource URI and named ownership path. They survive
 source offset changes; rename, move and duplicate paths need a future durable
 identity contract. Occurrence keys include view and usage context. Unnamed
