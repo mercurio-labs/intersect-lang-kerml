@@ -909,12 +909,13 @@ impl Evaluator<'_> {
         Ok(None)
     }
 
-    /// Whether a definition has parts or state usages of its own, which is
-    /// what a composition is generated from.
-    pub fn has_parts(&self, definition: ObjId) -> Result<bool, EvalError> {
+    /// Whether a definition has something of its own that runs: a state
+    /// usage, or a connection between its parts. Parts alone do nothing
+    /// together, so a definition that only has parts is not a composition.
+    pub fn runs_together(&self, definition: ObjId) -> Result<bool, EvalError> {
         for rel in self.nav.relationships(definition)? {
             for member in self.nav.owned(rel)? {
-                if matches!(self.class_name(member)?, "PartUsage" | "StateUsage") {
+                if matches!(self.class_name(member)?, "StateUsage" | "ConnectionUsage") {
                     return Ok(true);
                 }
             }
@@ -927,7 +928,24 @@ impl Evaluator<'_> {
     /// read back, so its rules are on the lines of its text.
     pub fn compose(&self, root: ObjId) -> Result<Binding, EvalError> {
         let binding = match self.class_name(root)? {
-            "PartDefinition" => self.compose_parts(root)?.0,
+            "PartDefinition" => {
+                let binding = self.compose_parts(root)?.0;
+                // Parts with no state usage among them and no connection
+                // between them run side by side with nothing to record. A
+                // study of such a definition still records the values it
+                // measures, so this is said of a composition only.
+                let records = binding
+                    .rules
+                    .iter()
+                    .any(|(rule, _, _)| matches!(rule, Rule::Record(ports) if !ports.is_empty()));
+                if !records {
+                    return Err(self.nav.error(
+                        root,
+                        "the definition has parts but nothing that runs: give it a state usage, or connect its parts",
+                    ));
+                }
+                binding
+            }
             "AnalysisCaseDefinition" => {
                 let mut subject = None;
                 let mut subject_name = None;
@@ -1005,6 +1023,7 @@ impl Evaluator<'_> {
         // a rule is named by in a plan and a trace.
         Binding::parse(&binding.to_string()).map_err(|error| EvalError::Model {
             object: binding.name.clone(),
+            // A fault of the generator, not of the model it read.
             message: format!("the generated binding does not read back: {error}"),
         })
     }

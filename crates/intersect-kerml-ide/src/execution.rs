@@ -125,7 +125,7 @@ impl Host {
 
     /// List the definitions of the project a binding can be generated from:
     /// each analysis case definition as a study, and each part definition
-    /// that has parts as a composition. One the generator does not read in
+    /// with a state usage or a connection as a composition. One the generator does not read in
     /// full is listed with the reason.
     pub(super) fn execution_roots(&self, params: &Value) -> Result<Value, String> {
         let model = self.evaluation_model(params)?;
@@ -143,7 +143,7 @@ impl Host {
             };
             let element = object.id();
             // A part definition with nothing to run together is not offered.
-            if kind == "composition" && !evaluator.has_parts(element).unwrap_or(false) {
+            if kind == "composition" && !evaluator.runs_together(element).unwrap_or(false) {
                 continue;
             }
             let Ok(Some(target)) = evaluator.qualified_name(element) else {

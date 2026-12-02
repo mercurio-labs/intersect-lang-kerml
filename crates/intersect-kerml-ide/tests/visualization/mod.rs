@@ -336,7 +336,7 @@ fn compiled_views_and_source_commands_share_one_model() -> Result<(), String> {
             .len(),
         2
     );
-    // A known unsupported expose is explicit, never silently filtered to empty.
+    // A view with nothing to draw is refused by name, never drawn empty.
     let needle = "expose DriveSystem::drive;";
     let start = sources[1]
         .text
@@ -353,13 +353,140 @@ fn compiled_views_and_source_commands_share_one_model() -> Result<(), String> {
         .into_iter()
         .find(|v| v.name == "structure")
         .ok_or("Missing unsupported view")?;
-    assert!(
-        unsupported
-            .problems
-            .iter()
-            .any(|p| p.contains("incompatible"))
+    assert_eq!(
+        unsupported.problems,
+        [
+            "Nothing this view exposes can be drawn: PowerPort (port definition). This diagram draws parts"
+        ]
     );
     assert!(host.view_scene(6, &unsupported.key, None).is_err());
+    Ok(())
+}
+
+/// A package that holds more than one kind of thing, with views over all of it.
+const GARAGE: &str = "package Garage {
+    private import ScalarValues::*;
+    part def Wheel { attribute diameter : Real = 0.65; }
+    part def Vehicle { part wheels : Wheel[4]; }
+    part vehicle : Vehicle;
+    item def StartPressed;
+    item def StopPressed;
+    state def Driving {
+        entry; then Parked;
+        state Parked;
+        state Moving;
+        transition drive first Parked accept StartPressed then Moving;
+        transition park first Moving accept StopPressed then Parked;
+    }
+}
+package GarageViews {
+    private import StandardViewDefinitions::*;
+    view overview : GeneralView { expose Garage::*; }
+    view driving : StateTransitionView { expose Garage::*; }
+    view named : GeneralView { expose Garage::Vehicle; expose Garage::StartPressed; }
+    view nothing : GeneralView { expose Garage::StartPressed; expose Garage::Driving; }
+}";
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn a_view_draws_what_its_diagram_can_and_names_the_rest() -> Result<(), String> {
+    let path = std::env::var("INTERSECT_IDE_TEST_PACK").map_err(|e| e.to_string())?;
+    let mut host = Host::default();
+    host.load_pack_for_analysis(std::fs::read(path).map_err(|e| e.to_string())?)?;
+    let analyze = |host: &mut Host, text: &str, revision: u64| {
+        request(
+            host,
+            "workspace/analyze",
+            json!({"revision":revision,"projectNodesOnly":true,"sources":[{"uri":"file:///garage.sysml","text":text}]}),
+        )
+    };
+    let analysis = analyze(&mut host, GARAGE, 1)?;
+    assert_eq!(analysis["clean"], true, "{analysis}");
+    let catalog = host.view_catalog(1)?;
+    let view = |name: &str| {
+        catalog
+            .views
+            .iter()
+            .find(|v| v.name == name)
+            .ok_or(format!("Missing view {name}"))
+    };
+    let drawn = |name: &str| -> Result<(Vec<String>, Vec<String>), String> {
+        let view = view(name)?;
+        assert_eq!(view.problems, [""; 0], "{name}");
+        let response = host.view_scene(1, &view.key, None)?;
+        response.validate()?;
+        let scene = response.scene.graph()?;
+        Ok((
+            scene
+                .nodes
+                .iter()
+                .map(|n| n.title.text().to_owned())
+                .collect(),
+            scene.problems.clone(),
+        ))
+    };
+    // A whole package, whose private import adds nothing to what it shows:
+    // the general view draws the parts and names what it leaves out.
+    let (titles, notes) = drawn("overview")?;
+    for name in ["Wheel", "Vehicle", "vehicle"] {
+        assert!(titles.iter().any(|t| t.starts_with(name)), "{titles:?}");
+    }
+    assert_eq!(titles.len(), 3, "{titles:?}");
+    assert_eq!(
+        notes,
+        [
+            "Not drawn in this view: StartPressed, StopPressed (item definition); Driving (state definition). This diagram draws packages, and parts, ports and attributes with their definitions"
+        ]
+    );
+    // The same expose in a state view draws the state definition.
+    let (titles, notes) = drawn("driving")?;
+    assert_eq!(titles, ["Driving"]);
+    assert_eq!(
+        notes,
+        [
+            "Not drawn in this view: Wheel, Vehicle (part definition); vehicle (part); StartPressed, StopPressed (item definition). This diagram draws states and state definitions"
+        ]
+    );
+    // An element exposed by name is left out the same way.
+    let (titles, notes) = drawn("named")?;
+    assert_eq!(titles.len(), 1, "{titles:?}");
+    assert_eq!(
+        notes,
+        [
+            "Not drawn in this view: StartPressed (item definition). This diagram draws packages, and parts, ports and attributes with their definitions"
+        ]
+    );
+    // Only a view with nothing to draw is refused, and it says what it found.
+    let nothing = view("nothing")?;
+    assert_eq!(
+        nothing.problems,
+        [
+            "Nothing this view exposes can be drawn: StartPressed (item definition); Driving (state definition). This diagram draws packages, and parts, ports and attributes with their definitions"
+        ]
+    );
+    assert!(host.view_scene(1, &nothing.key, None).is_err());
+    // A public import offers its members as the package's own. They are not
+    // followed, so the package is named and the view refused.
+    let analysis = analyze(
+        &mut host,
+        &GARAGE.replace("private import ScalarValues", "public import ScalarValues"),
+        2,
+    )?;
+    assert_eq!(analysis["clean"], true, "{analysis}");
+    let catalog = host.view_catalog(2)?;
+    let problems = |name: &str| {
+        catalog
+            .views
+            .iter()
+            .find(|v| v.name == name)
+            .map(|v| v.problems.clone())
+            .ok_or(format!("Missing view {name}"))
+    };
+    assert_eq!(
+        problems("overview")?,
+        ["Namespace exposes with public imports are unsupported: Garage has a public import"]
+    );
+    assert_eq!(problems("named")?, [""; 0]);
     Ok(())
 }
 

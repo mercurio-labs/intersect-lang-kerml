@@ -196,7 +196,6 @@ fn actual_view_kind_with_public_limits_is_diagnostic() -> Result<(), String> {
         "viewKind",
         "viewSeeds",
         "viewHasFilters",
-        "viewHasImportedExposes",
         "viewHasAliases",
         "ambiguous",
     ] {

@@ -60,6 +60,8 @@ pub struct Host {
     /// Shipped package identities whose saved layouts this package accepts, oldest first.
     shipped_view_presentation_fingerprints: Vec<String>,
     project: Rc<RefCell<view_loading::ProjectEnvironment>>,
+    /// What each view exposes that its diagram does not draw.
+    view_left_out: views::LeftOut,
     #[cfg(test)]
     fixture_model: Option<Model>,
     sources: BTreeMap<String, String>,
@@ -222,7 +224,7 @@ impl Host {
             }
         };
         let (views, view_presentation_fingerprint, shipped_view_presentation_fingerprints) =
-            views::host(loaded.clone(), project.clone())?;
+            views::host(loaded.clone(), project.clone(), self.view_left_out.clone())?;
         self.view_functions = view_functions::origin(views.view_function_origin(), refused);
         result["viewFunctions"] = self.view_functions.json();
         progress("publish");

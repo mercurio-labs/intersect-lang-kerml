@@ -210,9 +210,15 @@ pub fn ambiguous(e:k.Element)->Bool {
 // while charging every check to the same catalog work ledger.
 pub fn viewHasFilters(v:k.ViewUsage)->Bool =
   closure(v).exists(|t| direct(t).selectByKind::<k.ElementFilterMembership>().notEmpty());
-pub fn viewHasImportedExposes(v:k.ViewUsage)->Bool =
-  closure(v).exists(|t| direct(t).selectByKind::<k.NamespaceExpose>()
-    .exists(|x| direct(x.importedNamespace).selectByKind::<k.Import>().notEmpty()));
+// A namespace expose is read as the members the namespace owns. Under the
+// specification an expose ignores visibility, so it would also show what the
+// namespace imports. A private import is the namespace's own business and is
+// not followed. A public import offers its members as the namespace's own;
+// such a namespace is named and its view refused until imports are followed.
+pub fn viewPublicImportExposes(v:k.ViewUsage)->Sequence<k.Element> =
+  Sequence(closure(v).flatMap(|t| direct(t).selectByKind::<k.NamespaceExpose>().map(|x| x.importedNamespace))
+    .selectByKind::<k.Element>().distinct())
+    .filter(|n| direct(n).selectByKind::<k.Import>().exists(|i| i.visibility != k.VisibilityKind.`private`));
 pub fn viewHasAliases(v:k.ViewUsage)->Bool =
   closure(v).exists(|t| direct(t).selectByKind::<k.MembershipExpose>()
     .exists(|x| direct(x.importedMembership).selectByKind::<k.Element>().isEmpty()));

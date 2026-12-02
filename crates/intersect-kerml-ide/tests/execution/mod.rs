@@ -742,6 +742,60 @@ fn what_the_generator_does_not_read_is_refused_by_name() -> Result<(), String> {
     Ok(())
 }
 
+const GARAGE: &str = "package Garage {
+    item def StartPressed;
+    item def StopPressed;
+    state def Driving {
+        entry; then Parked;
+        state Parked;
+        state Moving;
+        transition drive first Parked accept StartPressed then Moving;
+        transition park first Moving accept StopPressed then Parked;
+    }
+    part def Wheel;
+    part def Vehicle { part wheels : Wheel[4]; }
+    part def Car { state driving : Driving; }
+}";
+
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn a_part_definition_with_nothing_that_runs_is_not_offered() -> Result<(), String> {
+    let mut host = analyzed("file:///garage.sysml", GARAGE)?;
+    // Parts alone do nothing together: only the definition with a state usage
+    // is offered as a whole.
+    let roots = request(&mut host, "execution/roots", json!({"revision":1}))?;
+    let listed = roots["roots"]
+        .as_array()
+        .ok_or("Missing roots")?
+        .iter()
+        .map(|root| {
+            (
+                root["target"].as_str().unwrap_or_default(),
+                root["supported"] == true,
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(listed, [("Garage::Car", true)], "{roots}");
+    let text = composed(&mut host, "Garage::Car")?;
+    assert!(
+        text.contains("    record driving.state every 1 s"),
+        "{text}"
+    );
+    // Asked for by name, the other is refused in terms of the model, not of
+    // the text that would have been generated from it.
+    let refused = composed(&mut host, "Garage::Vehicle")
+        .err()
+        .ok_or("a definition with nothing that runs should be refused")?;
+    assert!(
+        refused.contains(
+            "has parts but nothing that runs: give it a state usage, or connect its parts"
+        ),
+        "{refused}"
+    );
+    assert!(!refused.contains("read back"), "{refused}");
+    Ok(())
+}
+
 const LAYERS: &str = "package Layers {
     item def Go;
     item def Stop;
@@ -852,7 +906,7 @@ fn a_wider_study_composes_to_the_binding_its_example_keeps() -> Result<(), Strin
         assert!(text.contains(line), "missing {line:?} in\n{text}");
     }
     // The host says what a binding can be generated from: the study, and the
-    // one part definition that has parts.
+    // one part definition whose parts are connected.
     let roots = request(&mut host, "execution/roots", json!({"revision":1}))?;
     let listed = roots["roots"]
         .as_array()
