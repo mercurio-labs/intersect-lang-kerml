@@ -1,5 +1,6 @@
 mod catalog;
 mod completion;
+mod diagnostics;
 mod evaluation;
 mod execution;
 mod navigation;

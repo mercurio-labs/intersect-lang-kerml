@@ -180,7 +180,7 @@ sysml_requests! {
         "Returns the scene for a view, with what the view exposes but does not draw named as problems.",
         Some(VIEWS_SCENE);
     WorkspaceAnalyze, "workspace/analyze", Change, Stable, Language, None,
-        "Analyzes the supplied sources, descriptor and archives and returns diagnostics and project nodes.",
+        "Analyzes the supplied sources, descriptor and archives and returns project nodes and diagnostics, each explained in the modeller's terms.",
         Some(WORKSPACE_ANALYZE);
     WorkspaceFiles, "workspace/files", Read, Stable, Nothing, None,
         "Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by.",

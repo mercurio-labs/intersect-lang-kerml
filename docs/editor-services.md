@@ -4,6 +4,39 @@ The shared `intersect-kerml-ide::Host` dispatches `textDocument/definition` and
 `textDocument/completion`. Native hosts and Rust/WASM consumers use the same
 implementation; applications supply transport and presentation only.
 
+## Diagnostics
+
+Every diagnostic of an analysis says what it is about in fields (`phase`,
+`code`, `feature`, `rule`, and for a name that did not resolve `name` and
+`candidates`), so that no client takes its message apart. The engine's own
+sentence stays in `message`. Beside it the host adds, in
+`crates/intersect-kerml-ide/src/explain.rs`:
+
+- `explanation`: `{"message", "hint"?}`. What is wrong in the modeller's
+  terms, and what to try. Code in either sentence is set between backticks.
+- `follows`: `true` when the problem is only a consequence of another one: a
+  name reported a second time by structural validation, or a lookup that
+  cannot run until another name resolves. A client can show these less
+  prominently; it must not drop them.
+- `fixes`: `[{"title", "edits": [{"uri", "range", "newText"}]}]`, when one
+  change to the source would settle the problem. Today that is a misspelt
+  name with one likely correction, and only where the diagnostic covers
+  exactly the name as written.
+
+What is explained: the parser's three problems (`Syntax`, `TrailingInput`,
+`Lexical`), with brace counts and the unfinished line before; a name that is
+unknown, ambiguous or not yet looked up, with the import to add for a
+standard library name and the nearest declared name for a misspelling; and a
+name every state, action, part or item already has. Any other diagnostic keeps
+the engine's wording without the element address in front.
+
+Suggestions draw on the standard library's top-level packages and on the names
+the project declares. A project with an error lists no elements, so those
+names are read from `def` and `package` declarations in the source text, and
+the host remembers the names each source declared when the project last read
+cleanly. A name from a reading that is no longer current can therefore be
+suggested until the project reads cleanly again.
+
 ## Navigation
 
 Text's construction parser retains exact active reference occurrences. The

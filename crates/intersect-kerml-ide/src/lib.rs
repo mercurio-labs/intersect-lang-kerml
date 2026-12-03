@@ -35,6 +35,7 @@ mod components;
 mod editing;
 mod evaluation;
 mod execution;
+mod explain;
 mod navigation;
 pub mod project_files;
 mod view_commands;
@@ -67,6 +68,10 @@ pub struct Host {
     #[cfg(test)]
     fixture_model: Option<Model>,
     sources: BTreeMap<String, String>,
+    /// The names each source declared when the project last read cleanly. A
+    /// project with an error lists no elements, and that is when its names
+    /// are needed to say what else went wrong.
+    declared: BTreeMap<String, BTreeSet<String>>,
     revision: u64,
     last_analysis: Option<Value>,
     #[cfg(feature = "components")]
@@ -81,6 +86,9 @@ struct Loaded {
     scopes: Vec<VerifiedScope>,
     library: Model,
     texts: BTreeMap<String, String>,
+    /// Library names and the top-level packages that declare each, worked out
+    /// the first time a diagnostic needs them.
+    library_homes: std::cell::OnceCell<BTreeMap<String, Vec<String>>>,
     identity: String,
     /// The pack's saved view functions, until the view host takes them.
     saved_view_functions: std::cell::Cell<Option<view_functions::Offered>>,
@@ -240,6 +248,7 @@ impl Host {
             self.components = components::State::default();
         }
         self.sources.clear();
+        self.declared.clear();
         self.last_analysis = None;
         Ok(result)
     }
@@ -389,6 +398,7 @@ impl Host {
                     self.components = components::State::default();
                 }
                 self.sources.clear();
+                self.declared.clear();
                 self.last_analysis = None;
                 Ok(Value::Null)
             }
@@ -491,8 +501,53 @@ impl Host {
             self.views.as_ref().ok_or("No shared view host")?,
             analysis,
         );
+        self.explain(analysis);
         self.last_analysis = Some(analysis.clone());
         Ok(())
+    }
+    /// Says each diagnostic of an analysis in the modeller's terms, beside the
+    /// engine's own wording. See `explain`.
+    fn explain(&mut self, analysis: &mut Value) {
+        if analysis["clean"] == true {
+            self.declared.clear();
+            for node in analysis["nodes"].as_array().into_iter().flatten() {
+                if let (Some(uri), Some(name)) = (node["uri"].as_str(), node["name"].as_str())
+                    && self.sources.contains_key(uri)
+                {
+                    self.declared
+                        .entry(uri.to_owned())
+                        .or_default()
+                        .insert(name.to_owned());
+                }
+            }
+        }
+        let Some(diagnostics) = analysis["diagnostics"].as_array_mut() else {
+            return;
+        };
+        if diagnostics.is_empty() {
+            return;
+        }
+        let mut project_names = BTreeSet::new();
+        for (uri, text) in &self.sources {
+            project_names.extend(self.declared.get(uri).into_iter().flatten().cloned());
+            explain::declared_names(text, &mut project_names);
+        }
+        let none = BTreeMap::new();
+        let unresolved = diagnostics.iter().any(|d| d["code"] == "Unresolved");
+        let library = match &self.loaded {
+            Some(loaded) if unresolved => loaded
+                .library_homes
+                .get_or_init(|| explain::library_homes(&model_nodes(&loaded.library))),
+            _ => &none,
+        };
+        explain::explain(
+            diagnostics,
+            &explain::Context {
+                sources: &self.sources,
+                project_names: &project_names,
+                library,
+            },
+        );
     }
 }
 
@@ -643,6 +698,7 @@ impl Loaded {
             scopes,
             library: prepared.0,
             texts,
+            library_homes: Default::default(),
             identity,
             saved_view_functions: std::cell::Cell::new(saved_view_functions),
             #[cfg(feature = "components")]
