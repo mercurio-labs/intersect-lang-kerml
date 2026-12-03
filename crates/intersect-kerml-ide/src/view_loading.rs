@@ -50,7 +50,8 @@ pub(super) fn resolve_project(
             warnings: vec![],
         });
     }
-    if environment.archives.len() > 64 {
+    let limits = crate::project_files::LIMITS;
+    if environment.archives.len() > limits.archives {
         return Err("Workspace exceeds 64 dependency archives".into());
     }
     for archive in &environment.archives {
@@ -102,11 +103,11 @@ pub(super) fn resolve_project(
             }
         }
     }
-    if sources.len() > 256
+    if sources.len() > limits.sources
         || sources
             .iter()
-            .try_fold(0usize, |sum, s| sum.checked_add(s.text.len()))
-            .is_none_or(|bytes| bytes > 8 * 1024 * 1024)
+            .try_fold(0u64, |sum, s| sum.checked_add(s.text.len() as u64))
+            .is_none_or(|bytes| bytes > limits.source_bytes)
     {
         return Err("Resolved workspace exceeds 256 sources or 8 MiB of model text".into());
     }

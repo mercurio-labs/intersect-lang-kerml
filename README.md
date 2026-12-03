@@ -80,7 +80,8 @@ and [Text rustdoc](https://docs.rs/intersect-text/latest/intersect_text/).
   See [editor services](docs/editor-services.md) and
   [visualization](docs/visualization.md). Every request the facade answers is
   listed in [operations](docs/operations.md), and at run time by
-  `host/operations`.
+  `host/operations`. What a project folder holds is decided by the host:
+  see [project files](docs/project-files.md).
 - Try mounted read-only libraries with the opt-in `components` feature. The
   hosted prototype accepts self-contained textual KPAR archives. Mounted IDE
   sessions currently support inspection and navigation. See the
