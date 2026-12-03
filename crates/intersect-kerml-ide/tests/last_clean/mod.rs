@@ -130,16 +130,32 @@ fn an_edit_with_an_error_keeps_the_model_and_says_what_changed() -> Result<(), S
         );
     }
 
+    // A problem is explained from the text as it is now, not the kept one.
+    let unclosed = CAR_TEXT.replace("part engine : Engine;\n  }", "part engine : Engine;");
+    let analysis = analyze(&mut host, 4, true, &unclosed)?;
+    assert_eq!(analysis["lastClean"], json!({"revision":1,"changed":[CAR]}));
+    assert!(
+        analysis["diagnostics"].as_array().is_some_and(|all| {
+            all.iter().any(|d| {
+                d["explanation"]["hint"]
+                    .as_str()
+                    .is_some_and(|hint| hint.starts_with("A closing `}` is missing"))
+            })
+        }),
+        "{}",
+        analysis["diagnostics"]
+    );
+
     // Clean again: the answer is this reading's own.
     let renamed = CAR_TEXT.replace("part engine", "part motor");
-    let analysis = analyze(&mut host, 4, true, &renamed)?;
+    let analysis = analyze(&mut host, 5, true, &renamed)?;
     assert_eq!(analysis["clean"], true, "{}", analysis["diagnostics"]);
     assert_eq!(analysis["lastClean"], Value::Null);
     assert!(names(&analysis).contains(&"motor"));
     let hover = ask(
         &mut host,
         "textDocument/hover",
-        json!({"revision":4,"textDocument":{"uri":CAR},"position":at(&renamed,"motor")}),
+        json!({"revision":5,"textDocument":{"uri":CAR},"position":at(&renamed,"motor")}),
     )?;
     assert!(
         hover["contents"]["value"]
