@@ -1,7 +1,7 @@
 //! Opt-in IDE transport for closed, immutable component usages. Acquisition is
 //! host-owned. Preparation never publishes a usage or changes a document buffer;
 //! each analysis supplies its complete usage set and latest editable sources.
-use super::*;
+use super::{catalog::Method, *};
 use base64::Engine as _;
 use intersect_kerml::components::with_shared_component_language;
 use intersect_model::{
@@ -129,10 +129,14 @@ impl MountedSources {
 }
 
 impl Host {
-    pub(super) fn component_dispatch(&mut self, request: &Value) -> Option<Result<Value, String>> {
+    pub(super) fn component_dispatch(
+        &mut self,
+        method: Method,
+        request: &Value,
+    ) -> Option<Result<Value, String>> {
         let params = &request["params"];
-        match request["method"].as_str()? {
-            "intersect/source" => {
+        match method {
+            Method::IntersectSource => {
                 let uri = params["uri"].as_str()?;
                 let project = self.project.borrow();
                 let mounted = project.mounted.as_ref()?;
@@ -142,10 +146,10 @@ impl Host {
                     json!({"uri": uri, "text": text, "path": path, "readOnly": true}),
                 ))
             }
-            "components/prepareUsage" => Some(self.prepare_usage(params)),
-            "components/prepareProject" => Some(self.prepare_component_project(params)),
-            "components/adoptProject" => Some(self.adopt_component_project(params)),
-            "components/abortProject" => {
+            Method::ComponentsPrepareUsage => Some(self.prepare_usage(params)),
+            Method::ComponentsPrepareProject => Some(self.prepare_component_project(params)),
+            Method::ComponentsAdoptProject => Some(self.adopt_component_project(params)),
+            Method::ComponentsAbortProject => {
                 if self
                     .components
                     .pending
@@ -156,24 +160,25 @@ impl Host {
                 }
                 Some(Ok(Value::Null))
             }
-            "components/checkUsageSet" => Some((|| {
+            Method::ComponentsCheckUsageSet => Some((|| {
                 let request: ProjectRequest = serde_json::from_value(params.clone())
                     .map_err(|e| format!("Invalid usage request: {e}"))?;
                 self.check_component_profile(&request)?;
                 Ok(Value::Null)
             })()),
-            "intersect/inspect" if !self.components.usages.is_empty() => Some((|| {
+            Method::IntersectInspect if !self.components.usages.is_empty() => Some((|| {
                 self.check_revision(params)?;
                 self.views
                     .as_mut()
                     .ok_or("No current mounted model")?
                     .dispatch(request.clone())
-            })()),
-            "textDocument/completion" if !self.components.usages.is_empty() => {
+            })(
+            )),
+            Method::TextDocumentCompletion if !self.components.usages.is_empty() => {
                 Some(self.documents.complete(params))
             }
             // Never answer these using a previous single-arena project.
-            "textDocument/hover" | "textDocument/documentSymbol"
+            Method::TextDocumentHover | Method::TextDocumentDocumentSymbol
                 if !self.components.usages.is_empty() =>
             {
                 Some(Ok(Value::Null))
