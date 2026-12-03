@@ -36,6 +36,7 @@ mod editing;
 mod evaluation;
 mod execution;
 mod navigation;
+pub mod project_files;
 mod view_commands;
 mod view_functions;
 mod view_loading;
@@ -299,6 +300,7 @@ impl Host {
             Method::ExecutionCompose => self.execution_compose(params),
             Method::ExecutionRoots => self.execution_roots(params),
             Method::ExecutionUnits => self.execution_units(),
+            Method::WorkspaceFiles => project_files::answer(&project_files::file_rules(), params),
             Method::WorkspaceAnalyze => match serde_json::from_value(params.clone()) {
                 Ok(request) => self.analyze(request),
                 Err(error) => {

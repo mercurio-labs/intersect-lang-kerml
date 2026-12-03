@@ -182,6 +182,9 @@ sysml_requests! {
     WorkspaceAnalyze, "workspace/analyze", Change, Stable, Language, None,
         "Analyzes the supplied sources, descriptor and archives and returns diagnostics and project nodes.",
         Some(WORKSPACE_ANALYZE);
+    WorkspaceFiles, "workspace/files", Read, Stable, Nothing, None,
+        "Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by.",
+        Some(intersect_view_host::catalog::WORKSPACE_FILES);
 }
 
 /// A shared view request the SysML host passes to the view host unchanged.

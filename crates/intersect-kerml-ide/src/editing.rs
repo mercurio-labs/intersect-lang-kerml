@@ -115,7 +115,8 @@ impl Documents {
         let (count, bytes) = others.fold((1, text.len()), |(count, bytes), (_, doc)| {
             (count + 1, bytes + doc.text.len())
         });
-        if count > 256 || bytes > 8 * 1024 * 1024 {
+        let limits = crate::project_files::LIMITS;
+        if count > limits.sources || bytes as u64 > limits.source_bytes {
             return Err("Open documents exceed 256 sources or 8 MiB of text".into());
         }
         Ok(())

@@ -60,3 +60,4 @@ test.
 | `views/scene` | Read | Stable | Analysis |  | Returns the scene for a view, with what the view exposes but does not draw named as problems. |
 | `views/targets` | Read | Preview | Analysis |  | Lists the eligible target symbols for a tool in a view. |
 | `workspace/analyze` | Change | Stable | Language |  | Analyzes the supplied sources, descriptor and archives and returns diagnostics and project nodes. |
+| `workspace/files` | Read | Stable | Nothing |  | Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by. |
