@@ -605,6 +605,7 @@ impl Host {
     /// Says each diagnostic of an analysis in the modeller's terms, beside the
     /// engine's own wording. See `explain`.
     fn explain(&mut self, analysis: &mut Value) {
+        let kept = !analysis["lastClean"].is_null();
         if analysis["clean"] == true {
             self.declared.clear();
             for node in analysis["nodes"].as_array().into_iter().flatten() {
@@ -639,6 +640,20 @@ impl Host {
             );
             explain::declared_names(text, &mut project_names);
         }
+        // The diagnostics are of the text as it is now. While a reading has
+        // an error that is not the text the kept model was read from.
+        let edited;
+        let sources = if kept {
+            edited = self
+                .sources
+                .iter()
+                .chain(&self.texts)
+                .map(|(uri, text)| (uri.clone(), text.clone()))
+                .collect();
+            &edited
+        } else {
+            &self.sources
+        };
         let none = BTreeMap::new();
         let unresolved = diagnostics.iter().any(|d| d["code"] == "Unresolved");
         let library = match &self.loaded {
@@ -650,7 +665,7 @@ impl Host {
         explain::explain(
             diagnostics,
             &explain::Context {
-                sources: &self.sources,
+                sources,
                 project_names: &project_names,
                 library,
             },
