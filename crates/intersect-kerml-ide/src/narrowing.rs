@@ -152,10 +152,10 @@ fn reference(before: &str) -> Option<(Reference, &str)> {
                 .flatten()
         })
     };
-    if typed.is_empty() || typed.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
-        if let Some(found) = after_visibility(rest) {
-            return Some((found, typed));
-        }
+    if (typed.is_empty() || typed.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_'))
+        && let Some(found) = after_visibility(rest)
+    {
+        return Some((found, typed));
     }
     // Nothing typed yet, and the cursor directly follows the operator's word.
     after_visibility(before).map(|found| (found, ""))
