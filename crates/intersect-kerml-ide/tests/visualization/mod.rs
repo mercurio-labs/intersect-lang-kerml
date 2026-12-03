@@ -356,7 +356,7 @@ fn compiled_views_and_source_commands_share_one_model() -> Result<(), String> {
     assert_eq!(
         unsupported.problems,
         [
-            "Nothing this view exposes can be drawn: PowerPort (port definition). This diagram draws parts"
+            "Nothing this view exposes can be drawn: PowerPort (port definition). This diagram draws parts."
         ]
     );
     assert!(host.view_scene(6, &unsupported.key, None).is_err());
@@ -435,7 +435,7 @@ fn a_view_draws_what_its_diagram_can_and_names_the_rest() -> Result<(), String> 
     assert_eq!(
         notes,
         [
-            "Not drawn in this view: StartPressed, StopPressed (item definition); Driving (state definition). This diagram draws packages, and parts, ports and attributes with their definitions"
+            "Not drawn in this view: StartPressed, StopPressed (item definition); Driving (state definition). This diagram draws packages, and parts, ports and attributes with their definitions."
         ]
     );
     // The same expose in a state view draws the state definition.
@@ -444,7 +444,7 @@ fn a_view_draws_what_its_diagram_can_and_names_the_rest() -> Result<(), String> 
     assert_eq!(
         notes,
         [
-            "Not drawn in this view: Wheel, Vehicle (part definition); vehicle (part); StartPressed, StopPressed (item definition). This diagram draws states and state definitions"
+            "Not drawn in this view: Wheel, Vehicle (part definition); vehicle (part); StartPressed, StopPressed (item definition). This diagram draws states and state definitions."
         ]
     );
     // An element exposed by name is left out the same way.
@@ -453,7 +453,7 @@ fn a_view_draws_what_its_diagram_can_and_names_the_rest() -> Result<(), String> 
     assert_eq!(
         notes,
         [
-            "Not drawn in this view: StartPressed (item definition). This diagram draws packages, and parts, ports and attributes with their definitions"
+            "Not drawn in this view: StartPressed (item definition). This diagram draws packages, and parts, ports and attributes with their definitions."
         ]
     );
     // Only a view with nothing to draw is refused, and it says what it found.
@@ -461,7 +461,7 @@ fn a_view_draws_what_its_diagram_can_and_names_the_rest() -> Result<(), String> 
     assert_eq!(
         nothing.problems,
         [
-            "Nothing this view exposes can be drawn: StartPressed (item definition); Driving (state definition). This diagram draws packages, and parts, ports and attributes with their definitions"
+            "Nothing this view exposes can be drawn: StartPressed (item definition); Driving (state definition). This diagram draws packages, and parts, ports and attributes with their definitions."
         ]
     );
     assert!(host.view_scene(1, &nothing.key, None).is_err());
@@ -484,7 +484,9 @@ fn a_view_draws_what_its_diagram_can_and_names_the_rest() -> Result<(), String> 
     };
     assert_eq!(
         problems("overview")?,
-        ["Namespace exposes with public imports are unsupported: Garage has a public import"]
+        [
+            "This view exposes the whole package `Garage` with `::*`, and that package has a public import. This version cannot draw that. Expose the package's members by name instead, or make the import private."
+        ]
     );
     assert_eq!(problems("named")?, [""; 0]);
     Ok(())

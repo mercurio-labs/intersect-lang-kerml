@@ -25,7 +25,7 @@ test.
 | `components/prepareProject` | Change | Preview | Language | components | Prepares a project with an exact set of component usages and returns a token to adopt it. |
 | `components/prepareUsage` | Change | Preview | Language | components | Checks one downloaded component archive and holds it for a later project. |
 | `evaluation/evaluate` | Read | Stable | Analysis |  | Evaluates one expression of the current model and returns its values or the reason it has none. |
-| `evaluation/sites` | Read | Stable | Analysis |  | Lists the expressions in one source file that can be evaluated. |
+| `evaluation/sites` | Read | Stable | Analysis |  | Lists the expressions in one source file that can be evaluated, or with a position the ones at it. |
 | `execution/compose` | Read | Preview | Analysis |  | Describes how the parts of a named definition run together. |
 | `execution/key` | Read | Preview | Analysis |  | Returns the durable keys of a named element and of the features asked for. |
 | `execution/lower` | Read | Preview | Analysis |  | Lowers one element to the engine that runs it and that engine's input. |
@@ -42,7 +42,7 @@ test.
 | `textDocument/didChange` | Change | Preview | Nothing |  | Replaces the text of an open document. |
 | `textDocument/didClose` | Change | Preview | Nothing |  | Forgets an open document. |
 | `textDocument/didOpen` | Change | Preview | Nothing |  | Records an open document and its text. |
-| `textDocument/documentSymbol` | Read | Stable | Analysis |  | Lists the named elements declared in one source file. |
+| `textDocument/documentSymbol` | Read | Stable | Analysis |  | Lists the named elements declared in one source file, each inside the one that contains it. |
 | `textDocument/hover` | Read | Stable | Analysis |  | Describes the innermost named element at a position. |
 | `views/abortCommand` | Change | Preview | Nothing |  | Discards the pending edit if its token matches and acknowledges the request. |
 | `views/catalog` | Read | Stable | Analysis |  | Lists the views available at the requested workspace revision. |
@@ -61,3 +61,4 @@ test.
 | `views/targets` | Read | Preview | Analysis |  | Lists the eligible target symbols for a tool in a view. |
 | `workspace/analyze` | Change | Stable | Language |  | Analyzes the supplied sources, descriptor and archives and returns project nodes and diagnostics, each explained in the modeller's terms. |
 | `workspace/files` | Read | Stable | Nothing |  | Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by. |
+| `workspace/symbol` | Read | Stable | Analysis |  | Lists the project's named elements whose name contains the query. |

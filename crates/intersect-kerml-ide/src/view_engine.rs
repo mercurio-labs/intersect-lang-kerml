@@ -532,23 +532,20 @@ impl ModelViews for Catalog {
             });
             if selection.is_ok() {
                 let problem = if context.boolean("viewHasFilters", object)? {
-                    Some("View filter evaluation is not qualified in this profile".to_owned())
+                    Some("This view uses a filter, which this version cannot draw yet.".to_owned())
                 } else if let Some(namespace) =
                     context.elements("viewPublicImportExposes", object)?.first()
                 {
                     Some(format!(
-                        "Namespace exposes with public imports are unsupported: {} has a public import",
+                        "This view exposes the whole package `{}` with `::*`, and that package has a public import. This version cannot draw that. Expose the package's members by name instead, or make the import private.",
                         qualified(*namespace)
                     ))
                 } else if context.boolean("viewHasAliases", object)? {
-                    Some("Referenced or aliased exposure is unsupported".to_owned())
+                    Some("This view exposes an element through an alias, which this version cannot draw yet. Expose the element itself.".to_owned())
                 } else if context.boolean("viewHasExplicitRelationshipExpose", object)? {
-                    Some(
-                        "Explicit relationship exposes are incompatible structural roots"
-                            .to_owned(),
-                    )
+                    Some("This view exposes a relationship directly, which this version cannot draw. Expose the elements at its ends.".to_owned())
                 } else if context.boolean("viewHasRecursiveExposes", object)? {
-                    Some("Recursive exposure is unsupported".to_owned())
+                    Some("This view exposes with `::**`, which this version cannot draw yet. Use `::*`, or name the elements.".to_owned())
                 } else {
                     None
                 };
@@ -598,7 +595,7 @@ impl ModelViews for Catalog {
                 let registration = *registration;
                 if let (true, Some(omitted)) = (seeds.is_empty(), &omitted) {
                     selection = Err(format!(
-                        "Nothing this view exposes can be drawn: {omitted}. This diagram draws {}",
+                        "Nothing this view exposes can be drawn: {omitted}. This diagram draws {}.",
                         draws(registration)
                     ));
                 } else if !matches!(registration, REQUIREMENTS_TABLE | BROWSER | SEQUENCE) {
@@ -616,7 +613,7 @@ impl ModelViews for Catalog {
                 left_out.insert(
                     key.clone(),
                     format!(
-                        "Not drawn in this view: {omitted}. This diagram draws {}",
+                        "Not drawn in this view: {omitted}. This diagram draws {}.",
                         draws(registration)
                     ),
                 );

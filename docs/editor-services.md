@@ -16,8 +16,9 @@ sentence stays in `message`. Beside it the host adds, in
   terms, and what to try. Code in either sentence is set between backticks.
 - `follows`: `true` when the problem is only a consequence of another one: a
   name reported a second time by structural validation, or a lookup that
-  cannot run until another name resolves. A client can show these less
-  prominently; it must not drop them.
+  cannot run until another name resolves. A client may show these less
+  prominently, or leave them out while a problem that does not follow is
+  shown. It must not hide every problem.
 - `fixes`: `[{"title", "edits": [{"uri", "range", "newText"}]}]`, when one
   change to the source would settle the problem. Today that is a misspelt
   name with one likely correction, and only where the diagnostic covers
@@ -70,6 +71,26 @@ to the parser-identified reference feature. Scope rules decide visibility,
 imports, shadowing, inheritance, qualified traversal and target conformance;
 there is no global-symbol fallback. Existing scope limitations, including import
 filter conditions and some visibility/escaped-name cases, remain unchanged.
+The list is then narrowed to what can be written at the cursor
+(`crates/intersect-kerml-ide/src/narrowing.rs`), from the text of the line
+before the cursor:
+
+- After a declaring keyword (`part `) only `def` is offered, and after
+  `part def ` or `package ` nothing: the next word is a name the modeller
+  makes up.
+- At a reference (after `:`, `:>`, `:>>`, `import`, `specializes`, `subsets`,
+  `redefines`, `typed by`, `defined by`) keywords are dropped and the names
+  that resolved are kept. Where none resolved, as happens while the line
+  being typed cannot be read, the names the project last declared are
+  offered, and after two letters the standard library's, each with the
+  import it needs in its `detail`. Such an item has `"resolves": false`, and
+  the answer is `isIncomplete`. After `:` only types are offered; after
+  `import` only packages.
+- Where a new member can start, snippets sort first, then the keywords a
+  member usually starts with, then the rest.
+
+A name that resolved is never removed.
+
 Names requiring quotes are inserted quoted; names with unsupported quote,
 backslash or namespace-separator escapes are omitted.
 
@@ -100,3 +121,20 @@ the cursor and incomplete edits. Existing evaluation and source-command tests
 remain independent regression checks. Run through `tools/test_report.py` with
 `INTERSECT_IDE_TEST_PACK` naming a matching trusted pack. Browser and real-WASM
 acceptance live in Mercurio.
+
+## Outline, symbol search and the expression at a position
+
+`textDocument/documentSymbol` returns the named elements one source declares
+as the editor protocol's nested symbols: each has `children`, and a `kind`
+worked out from its class (package, namespace, enumeration, interface, class
+for a definition, property otherwise). An element whose container is in
+another source is a root.
+
+`workspace/symbol` takes `{revision, query}` and returns the project's named
+elements whose name contains the query, whatever its case, each with `kind`,
+`containerName` and `location`. Dependencies and the library are not searched.
+
+`evaluation/sites` takes an optional `position`. With one it returns only the
+sites there: the innermost expression at the position, or failing that the
+expressions of the innermost element there, and of those its value alone when
+it has just one. An editor does not choose among the sites itself.

@@ -53,7 +53,13 @@ const REVISION_ONLY: &str = object!(r#"["revision"]"#, revision!());
 const EVALUATION_SITES: &str = object!(
     r#"["revision", "uri"]"#,
     revision!(),
-    r#""uri": {"type": "string"}"#
+    r#""uri": {"type": "string"}"#,
+    position!()
+);
+const WORKSPACE_SYMBOL: &str = object!(
+    r#"["revision", "query"]"#,
+    revision!(),
+    r#""query": {"type": "string"}"#
 );
 const EVALUATION_EVALUATE: &str = object!(
     r#"["revision", "expressionId"]"#,
@@ -136,7 +142,8 @@ sysml_requests! {
         "Evaluates one expression of the current model and returns its values or the reason it has none.",
         Some(EVALUATION_EVALUATE);
     EvaluationSites, "evaluation/sites", Read, Stable, Analysis, None,
-        "Lists the expressions in one source file that can be evaluated.", Some(EVALUATION_SITES);
+        "Lists the expressions in one source file that can be evaluated, or with a position the ones at it.",
+        Some(EVALUATION_SITES);
     ExecutionCompose, "execution/compose", Read, Preview, Analysis, None,
         "Describes how the parts of a named definition run together.", None;
     ExecutionKey, "execution/key", Read, Preview, Analysis, None,
@@ -171,7 +178,8 @@ sysml_requests! {
     TextDocumentDidOpen, "textDocument/didOpen", Change, Preview, Nothing, None,
         "Records an open document and its text.", None;
     TextDocumentDocumentSymbol, "textDocument/documentSymbol", Read, Stable, Analysis, None,
-        "Lists the named elements declared in one source file.", Some(IN_DOCUMENT);
+        "Lists the named elements declared in one source file, each inside the one that contains it.",
+        Some(IN_DOCUMENT);
     TextDocumentHover, "textDocument/hover", Read, Stable, Analysis, None,
         "Describes the innermost named element at a position.", Some(AT_POSITION);
     ViewsPresentationCompatibility, "views/presentationCompatibility", Read, Preview, Language, None,
@@ -185,6 +193,8 @@ sysml_requests! {
     WorkspaceFiles, "workspace/files", Read, Stable, Nothing, None,
         "Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by.",
         Some(intersect_view_host::catalog::WORKSPACE_FILES);
+    WorkspaceSymbol, "workspace/symbol", Read, Stable, Analysis, None,
+        "Lists the project's named elements whose name contains the query.", Some(WORKSPACE_SYMBOL);
 }
 
 /// A shared view request the SysML host passes to the view host unchanged.
