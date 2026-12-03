@@ -116,7 +116,12 @@ fn contextual_completion_uses_current_buffers_grammar_and_authored_scopes() -> R
             json!({"textDocument":{"uri":uri,"version":version},"position":{"line":line,"character":character}}),
         )?;
         let items = result["items"].as_array().ok_or("Missing items")?;
-        let labels: Vec<_> = items.iter().filter_map(|i| i["label"].as_str()).collect();
+        // A name offered where nothing resolved says that it did not.
+        let labels: Vec<_> = items
+            .iter()
+            .filter(|i| i["resolves"] != false)
+            .filter_map(|i| i["label"].as_str())
+            .collect();
         for name in included {
             assert!(labels.contains(name), "{marked}: missing {name}: {result}");
         }
@@ -124,6 +129,20 @@ fn contextual_completion_uses_current_buffers_grammar_and_authored_scopes() -> R
             assert!(
                 !labels.contains(name),
                 "{marked}: unexpected {name}: {result}"
+            );
+        }
+        if i == 1 {
+            // An ambiguous name does not resolve. The names the project last
+            // declared are still offered, marked as such.
+            let offered: Vec<_> = items
+                .iter()
+                .filter(|i| i["resolves"] == false)
+                .map(|i| (i["label"].as_str(), i["detail"].as_str()))
+                .collect();
+            assert_eq!(
+                offered,
+                [(Some("Vehicle"), Some("Part definition in this project"))],
+                "{result}"
             );
         }
         for item in items.iter().filter(|i| i["label"] == "Vehicle") {

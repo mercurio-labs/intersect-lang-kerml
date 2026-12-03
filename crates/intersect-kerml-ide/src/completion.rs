@@ -1,7 +1,7 @@
 //! Contextual reference completion. Parser occurrences select the reference
 //! feature; every suggested spelling is checked by the SAME authored scopes as
 //! the linker. The spelling inventory is only a finite set of query seeds.
-use crate::{Host, Observer, Source, byte_position, editing};
+use crate::{Host, Observer, Source, byte_position, editing, model_nodes, narrowing};
 use intersect_kerml::sysml_host::{SysmlBindings, with_sysml_host};
 use intersect_model::{
     core::{
@@ -28,6 +28,48 @@ impl Host {
         let Some(context) = self.documents.context(params)? else {
             return Ok(lexical);
         };
+        let resolved = self.resolved_completion(params, &context, lexical)?;
+        // What resolved, or the lexical fallback, narrowed to what can be
+        // written at the cursor.
+        let cursor = context.start + context.prefix.len();
+        let line = context.text[..cursor].rfind('\n').map_or(0, |at| at + 1);
+        let project: Vec<_> = self
+            .sources
+            .keys()
+            .filter_map(|uri| self.declared.get(uri))
+            .flatten()
+            .map(|(name, class)| narrowing::Known {
+                name: name.clone(),
+                class: class.clone(),
+                home: None,
+            })
+            .collect();
+        let library = self.loaded.as_ref().map(|loaded| {
+            loaded
+                .library_known
+                .get_or_init(|| narrowing::library_known(&model_nodes(&loaded.library)))
+                .as_slice()
+        });
+        Ok(narrowing::narrow(
+            resolved,
+            &narrowing::Cursor {
+                before: &context.text[line..cursor],
+                range: json!({"start": byte_position(context.text, context.start),
+                              "end": byte_position(context.text, context.end)}),
+            },
+            &project,
+            library.unwrap_or_default(),
+        ))
+    }
+
+    /// The names that resolve at the cursor, or `lexical` where the grammar
+    /// context is not one this can probe.
+    fn resolved_completion(
+        &self,
+        params: &Value,
+        context: &editing::CompletionContext<'_>,
+        lexical: Value,
+    ) -> Result<Value, String> {
         let Some(loaded) = &self.loaded else {
             return Ok(lexical);
         };

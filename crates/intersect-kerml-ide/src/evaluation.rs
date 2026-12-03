@@ -30,10 +30,15 @@ impl Host {
         }
         let evaluator = Evaluator::new(model, EvalMode::ModelLevel).map_err(|e| e.to_string())?;
         let sites = intersect_kerml_eval::sites(model, &[uri]).map_err(|e| e.to_string())?;
-        let rows = sites
+        let mut rows = sites
             .into_iter()
             .map(|site| self.site_json(site, &evaluator))
             .collect::<Result<Vec<_>, _>>()?;
+        if let Some(position) = params.get("position") {
+            let at = (|| Some((position["line"].as_u64()?, position["character"].as_u64()?)))()
+                .ok_or("Invalid position")?;
+            rows = sites_at(rows, at);
+        }
         Ok(json!({"revision":self.revision,"sites":rows}))
     }
 
@@ -254,5 +259,101 @@ mod tests {
             256
         );
         Ok(())
+    }
+}
+
+type Point = (u64, u64);
+fn span(range: &Value) -> Option<(Point, Point)> {
+    let point = |at: &Value| Some((at["line"].as_u64()?, at["character"].as_u64()?));
+    Some((point(&range["start"])?, point(&range["end"])?))
+}
+
+/// Of `sites`, the ones at a position: the innermost expression there, or
+/// failing that the expressions of the innermost element there, and of those
+/// its value alone when it has just one.
+fn sites_at(sites: Vec<Value>, at: Point) -> Vec<Value> {
+    let innermost = |field: &str| -> Vec<usize> {
+        let found: Vec<(usize, (Point, Point))> = sites
+            .iter()
+            .enumerate()
+            .filter_map(|(index, site)| Some((index, span(&site[field])?)))
+            .filter(|(_, (start, end))| *start <= at && at < *end)
+            .collect();
+        found
+            .iter()
+            .filter(|(_, outer)| {
+                !found
+                    .iter()
+                    .any(|(_, inner)| inner != outer && outer.0 <= inner.0 && inner.1 <= outer.1)
+            })
+            .map(|(index, _)| *index)
+            .collect()
+    };
+    let mut chosen = innermost("range");
+    if chosen.is_empty() {
+        chosen = innermost("ownerRange");
+        let values: Vec<usize> = chosen
+            .iter()
+            .copied()
+            .filter(|index| sites[*index]["kind"] == "feature-value")
+            .collect();
+        if values.len() == 1 {
+            chosen = values;
+        }
+    }
+    sites
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| chosen.contains(index))
+        .map(|(_, site)| site)
+        .collect()
+}
+
+#[cfg(test)]
+mod position_tests {
+    use super::*;
+
+    fn range(start: Point, end: Point) -> Value {
+        json!({"start": {"line": start.0, "character": start.1},
+               "end": {"line": end.0, "character": end.1}})
+    }
+    fn site(id: &str, kind: &str, at: (Point, Point), owner: (Point, Point)) -> Value {
+        json!({"id": id, "kind": kind, "range": range(at.0, at.1), "ownerRange": range(owner.0, owner.1)})
+    }
+    fn ids(sites: &[Value]) -> Vec<&str> {
+        sites
+            .iter()
+            .filter_map(|site| site["id"].as_str())
+            .collect()
+    }
+
+    #[test]
+    fn the_site_at_a_position_is_the_innermost_expression_or_its_owner_s() {
+        // attribute mass[1..2] = a + b;   on line 3, columns 2 to 32
+        let owner = ((3, 2), (3, 32));
+        let sites = vec![
+            site("value", "feature-value", ((3, 25), (3, 30)), owner),
+            site("lower", "multiplicity-bound", ((3, 17), (3, 18)), owner),
+            site("upper", "multiplicity-bound", ((3, 20), (3, 21)), owner),
+            site(
+                "other",
+                "feature-value",
+                ((5, 10), (5, 12)),
+                ((5, 2), (5, 13)),
+            ),
+            // An expression inside the value: the innermost one wins.
+            site("inner", "result-expression", ((3, 29), (3, 30)), owner),
+        ];
+        assert_eq!(ids(&sites_at(sites.clone(), (3, 26))), ["value"]);
+        assert_eq!(ids(&sites_at(sites.clone(), (3, 29))), ["inner"]);
+        assert_eq!(ids(&sites_at(sites.clone(), (3, 17))), ["lower"]);
+        // The end of a range is outside it.
+        assert_eq!(ids(&sites_at(sites.clone(), (3, 30))), ["value"]);
+        // On the element but on no expression: its one value.
+        assert_eq!(ids(&sites_at(sites.clone(), (3, 4))), ["value"]);
+        assert!(sites_at(sites.clone(), (4, 0)).is_empty());
+        // Without a single value, every expression of the element.
+        let bounds = vec![sites[1].clone(), sites[2].clone()];
+        assert_eq!(ids(&sites_at(bounds, (3, 4))), ["lower", "upper"]);
     }
 }

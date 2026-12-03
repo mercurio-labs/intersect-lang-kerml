@@ -36,8 +36,10 @@ mod editing;
 mod evaluation;
 mod execution;
 mod explain;
+mod narrowing;
 mod navigation;
 pub mod project_files;
+mod symbols;
 mod view_commands;
 mod view_functions;
 mod view_loading;
@@ -68,10 +70,11 @@ pub struct Host {
     #[cfg(test)]
     fixture_model: Option<Model>,
     sources: BTreeMap<String, String>,
-    /// The names each source declared when the project last read cleanly. A
-    /// project with an error lists no elements, and that is when its names
-    /// are needed to say what else went wrong.
-    declared: BTreeMap<String, BTreeSet<String>>,
+    /// The names each source declared, with the class of each, when the
+    /// project last read cleanly. A project with an error lists no elements,
+    /// and that is when its names are needed: to say what else went wrong,
+    /// and to complete the line being typed.
+    declared: BTreeMap<String, BTreeMap<String, String>>,
     revision: u64,
     last_analysis: Option<Value>,
     #[cfg(feature = "components")]
@@ -89,6 +92,8 @@ struct Loaded {
     /// Library names and the top-level packages that declare each, worked out
     /// the first time a diagnostic needs them.
     library_homes: std::cell::OnceCell<BTreeMap<String, Vec<String>>>,
+    /// The same names as completion candidates, worked out on first use.
+    library_known: std::cell::OnceCell<Vec<narrowing::Known>>,
     identity: String,
     /// The pack's saved view functions, until the view host takes them.
     saved_view_functions: std::cell::Cell<Option<view_functions::Offered>>,
@@ -371,24 +376,8 @@ impl Host {
                     "range":self.range(o),
                 })))
             }
-            Method::TextDocumentDocumentSymbol => {
-                self.check_revision(params)?;
-                let uri = params["textDocument"]["uri"]
-                    .as_str()
-                    .ok_or("Missing document URI")?;
-                Ok(Value::Array(
-                    self.model()?
-                        .objects()
-                        .filter(|o| o.resource() == uri)
-                        .filter_map(|o| {
-                            name(o).map(|n| {
-                                json!({"name":n,"detail":o.class_key(),
-                        "kind":5,"range":self.range(o),"selectionRange":self.range(o)})
-                            })
-                        })
-                        .collect(),
-                ))
-            }
+            Method::TextDocumentDocumentSymbol => self.document_symbols(params),
+            Method::WorkspaceSymbol => self.workspace_symbols(params),
             Method::Shutdown => {
                 self.documents = editing::Documents::default();
                 self.views = None;
@@ -511,13 +500,17 @@ impl Host {
         if analysis["clean"] == true {
             self.declared.clear();
             for node in analysis["nodes"].as_array().into_iter().flatten() {
-                if let (Some(uri), Some(name)) = (node["uri"].as_str(), node["name"].as_str())
-                    && self.sources.contains_key(uri)
+                if let (Some(uri), Some(name), Some(class)) = (
+                    node["uri"].as_str(),
+                    node["name"].as_str(),
+                    node["class"].as_str(),
+                ) && self.sources.contains_key(uri)
                 {
                     self.declared
                         .entry(uri.to_owned())
                         .or_default()
-                        .insert(name.to_owned());
+                        .entry(name.to_owned())
+                        .or_insert_with(|| class.to_owned());
                 }
             }
         }
@@ -529,7 +522,13 @@ impl Host {
         }
         let mut project_names = BTreeSet::new();
         for (uri, text) in &self.sources {
-            project_names.extend(self.declared.get(uri).into_iter().flatten().cloned());
+            project_names.extend(
+                self.declared
+                    .get(uri)
+                    .into_iter()
+                    .flatten()
+                    .map(|(name, _)| name.clone()),
+            );
             explain::declared_names(text, &mut project_names);
         }
         let none = BTreeMap::new();
@@ -699,6 +698,7 @@ impl Loaded {
             library: prepared.0,
             texts,
             library_homes: Default::default(),
+            library_known: Default::default(),
             identity,
             saved_view_functions: std::cell::Cell::new(saved_view_functions),
             #[cfg(feature = "components")]
