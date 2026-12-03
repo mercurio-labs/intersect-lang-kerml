@@ -5,8 +5,12 @@
 //! executes analysis cases, and exports the loaded model as JSON or XMI.
 //! Loading uses `intersect_kerml::sysml_host`. Expression evaluation and analysis
 //! execution use `intersect_kerml_eval`.
+//! `operations` and `call` are a client of the language host
+//! (`intersect_kerml_ide`): they print what it answers.
 //!
 //! ```text
+//! intersect operations [--json]
+//! intersect call   --pack PACK METHOD [--params JSON | --params-file FILE] [FOLDER | FILE...]
 //! intersect check  --pack PACK [OPTIONS] FILE...
 //! intersect export --pack PACK --format json|xmi --out DIR [OPTIONS] FILE...
 //! intersect info   --pack PACK

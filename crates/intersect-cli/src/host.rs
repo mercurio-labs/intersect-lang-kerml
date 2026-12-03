@@ -28,6 +28,8 @@ mod analysis;
 mod archives;
 #[path = "host_bind.rs"]
 mod binding;
+#[path = "host_client.rs"]
+mod client;
 #[path = "host_eval.rs"]
 mod evaluation;
 use std::{
@@ -40,6 +42,8 @@ use std::{
 const USAGE: &str = "usage:
   intersect pack build ROOT OUT.pack [--previous OLD.pack] [--library]
   intersect pack host-pack|dump-json|check|check-library ...   (run `intersect pack` for their arguments)
+  intersect operations [--json]
+  intersect call --pack PACK METHOD [--params JSON | --params-file FILE] [--workspace-root DIR] [FOLDER | FILE...]
   intersect check  --pack PACK [OPTIONS] FILE...
   intersect export --pack PACK --format json|xmi --out DIR [OPTIONS] FILE...
   intersect export --pack PACK --format kpar --out DIR --project-name NAME --project-version VERSION [OPTIONS] FILE...
@@ -475,6 +479,10 @@ impl Timer {
 
 /// Run one command; `Ok(false)` when the input has diagnostics.
 pub fn run(args: &[String]) -> Result<bool, String> {
+    // These two ask the language host and print what it answers.
+    if let Some(word @ ("operations" | "call")) = args.first().map(String::as_str) {
+        return client::run(client::request(word, &args[1..])?);
+    }
     let options = options(args)?;
     let analysis = options.analysis.as_ref().map(analysis::load).transpose()?;
     let binding = options
