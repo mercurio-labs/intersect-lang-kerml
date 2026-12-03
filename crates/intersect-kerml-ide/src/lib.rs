@@ -112,6 +112,8 @@ struct ProjectRequest {
     descriptor: Option<String>,
     #[serde(default)]
     archives: Vec<ArchiveInput>,
+    #[serde(default)]
+    roots: Vec<String>,
     revision: u64,
     #[cfg(feature = "components")]
     #[serde(default, rename = "componentUsages")]
@@ -462,6 +464,8 @@ impl Host {
             view_loading::ProjectEnvironment {
                 descriptor: request.descriptor,
                 archives: request.archives,
+                roots: request.roots,
+                findings: Default::default(),
                 #[cfg(feature = "components")]
                 mounted: None,
             };
@@ -491,8 +495,31 @@ impl Host {
             analysis,
         );
         self.explain(analysis);
+        self.archive_problems(analysis);
         self.last_analysis = Some(analysis.clone());
         Ok(())
+    }
+    /// What the load found in the project's archives, as `archiveProblems`:
+    /// reading notes and warnings, uses the standard library serves, and
+    /// index entries that name a member their file does not declare.
+    fn archive_problems(&self, analysis: &mut Value) {
+        let findings = self.project.borrow().findings.take();
+        let mut problems = findings.problems;
+        if let Some(model) = self.project_model() {
+            let resources = findings.index.iter().map(|e| e.uri.as_str()).collect();
+            let declared = view_loading::top_level_names(model, &resources);
+            for entry in &findings.index {
+                if !declared
+                    .get(entry.uri.as_str())
+                    .is_some_and(|names| names.contains(entry.name.as_str()))
+                {
+                    problems.push(json!({"severity": "error", "uri": entry.meta,
+                        "message": format!("index entry '{0}': {1} declares no top-level member '{0}'",
+                            entry.name, entry.path)}));
+                }
+            }
+        }
+        analysis["archiveProblems"] = Value::Array(problems);
     }
     /// Says each diagnostic of an analysis in the modeller's terms, beside the
     /// engine's own wording. See `explain`.
@@ -597,9 +624,8 @@ impl Loaded {
         progress("library-sources");
         let payload = language_pack::pack_library_payload(&pack).transpose()?;
         #[cfg(not(feature = "components"))]
-        let payload = Some(
-            payload.ok_or("Pack has no standard library. Build it with sysml_pack --library.")?,
-        );
+        let payload =
+            Some(payload.ok_or("Pack has no standard library. Build the pack with --library.")?);
         let texts: BTreeMap<String, String> = payload
             .map(decode_library_part)
             .transpose()

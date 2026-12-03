@@ -123,3 +123,27 @@ fn names_from_the_last_clean_reading_are_suggested_while_the_project_has_an_erro
     assert_eq!(unknown["explanation"]["hint"], "Did you mean `chassis`?");
     Ok(())
 }
+
+/// Two unnamed connections may each hold an end of the same name. Their ends
+/// share a path, which is valid, so the analysis is clean and lists both.
+#[test]
+#[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+fn two_declarations_on_one_path_are_a_valid_model() -> Result<(), String> {
+    let mut host = host()?;
+    let text = include_str!(
+        "../../../../fixtures/native-pilot/v1/sources/sysml/src/examples/Simple Tests/ConnectionTest.sysml"
+    );
+    let analysis = analyze(&mut host, 1, text)?;
+    assert_eq!(analysis["clean"], true, "{}", analysis["diagnostics"]);
+    let ends = analysis["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|node| node["name"] == "end2")
+        .count();
+    assert_eq!(
+        ends, 3,
+        "one in the definition, one in each unnamed connection"
+    );
+    Ok(())
+}

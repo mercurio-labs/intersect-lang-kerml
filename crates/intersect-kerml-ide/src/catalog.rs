@@ -96,6 +96,7 @@ const WORKSPACE_ANALYZE: &str = object!(
         "required": ["uri", "base64"]
       }
     }"#,
+    r#""roots": {"type": "array", "items": {"type": "string"}}"#,
     r#""componentUsages": {"type": "array", "items": {"type": "string"}}"#
 );
 
