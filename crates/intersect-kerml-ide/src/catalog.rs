@@ -97,6 +97,7 @@ const WORKSPACE_ANALYZE: &str = object!(
       }
     }"#,
     r#""roots": {"type": "array", "items": {"type": "string"}}"#,
+    r#""continues": {"type": "boolean", "default": false}"#,
     r#""componentUsages": {"type": "array", "items": {"type": "string"}}"#
 );
 

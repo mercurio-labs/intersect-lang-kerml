@@ -4,6 +4,7 @@ mod diagnostics;
 mod editors;
 mod evaluation;
 mod execution;
+mod last_clean;
 mod navigation;
 mod visualization;
 

@@ -79,7 +79,9 @@ impl Host {
         if context.text.contains(MARKER) || context.text.len() > 256 * 1024 {
             return Ok(lexical);
         }
+        // The text as it is now, over what the model was read from.
         let mut sources = self.sources.clone();
+        sources.extend(self.texts.clone());
         self.documents.overlay(&mut sources);
         sources.insert(uri.to_owned(), context.text.to_owned());
         if sources.len() > 256 || sources.values().map(String::len).sum::<usize>() > 2 * 1024 * 1024

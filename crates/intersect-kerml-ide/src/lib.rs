@@ -69,11 +69,17 @@ pub struct Host {
     view_left_out: views::LeftOut,
     #[cfg(test)]
     fixture_model: Option<Model>,
+    /// The text the model was read from, dependencies included. While the
+    /// text has an error and the model is an earlier clean reading, this is
+    /// that reading's text, because the model's positions index it.
     sources: BTreeMap<String, String>,
+    /// The project's text as it is now.
+    texts: BTreeMap<String, String>,
+    /// The sources of the model that belong to what the project uses.
+    dependencies: BTreeSet<String>,
     /// The names each source declared, with the class of each, when the
-    /// project last read cleanly. A project with an error lists no elements,
-    /// and that is when its names are needed: to say what else went wrong,
-    /// and to complete the line being typed.
+    /// project last read cleanly. They say what else went wrong in a reading
+    /// with an error, and complete the line being typed.
     declared: BTreeMap<String, BTreeMap<String, String>>,
     revision: u64,
     last_analysis: Option<Value>,
@@ -115,6 +121,10 @@ struct ProjectRequest {
     #[serde(default)]
     roots: Vec<String>,
     revision: u64,
+    /// This analysis is an edit of the project the host last read. See the
+    /// shared host's `continues`.
+    #[serde(default)]
+    continues: bool,
     #[cfg(feature = "components")]
     #[serde(default, rename = "componentUsages")]
     component_usages: Vec<String>,
@@ -254,9 +264,7 @@ impl Host {
         {
             self.components = components::State::default();
         }
-        self.sources.clear();
-        self.declared.clear();
-        self.last_analysis = None;
+        self.forget();
         Ok(result)
     }
 
@@ -279,6 +287,26 @@ impl Host {
             return result;
         }
         let params = &request["params"];
+        // What the model is goes on being answered from the last clean
+        // reading. What it computes waits for a reading that is clean.
+        if matches!(
+            method,
+            Method::EvaluationSites
+                | Method::EvaluationEvaluate
+                | Method::ExecutionSites
+                | Method::ExecutionLower
+                | Method::ExecutionKey
+                | Method::ExecutionCompose
+                | Method::ExecutionRoots
+        ) && self
+            .views
+            .as_ref()
+            .is_some_and(|views| views.answers_from_earlier().is_some())
+        {
+            return Err(
+                "The text has a problem. Fix it before evaluating or running the model.".into(),
+            );
+        }
         match method {
             // Answered here so that it works before a pack is loaded.
             Method::HostOperations => catalog::to_json(&catalog::operations()),
@@ -324,6 +352,8 @@ impl Host {
                         views.invalidate();
                     }
                     self.last_analysis = None;
+                    self.sources.clear();
+                    self.dependencies.clear();
                     Err(format!("Invalid workspace request: {error}"))
                 }
             },
@@ -354,7 +384,7 @@ impl Host {
             Method::IntersectSource => {
                 let uri = params["uri"].as_str().ok_or("Missing source URI")?;
                 let text = self
-                    .source(uri)
+                    .text(uri)
                     .ok_or_else(|| format!("No source text for {uri}"))?;
                 Ok(json!({"uri":uri,"text":text}))
             }
@@ -363,6 +393,9 @@ impl Host {
                 let uri = params["textDocument"]["uri"]
                     .as_str()
                     .ok_or("Missing document URI")?;
+                if self.edited_since_clean(uri) {
+                    return Ok(Value::Null);
+                }
                 let source = self.source(uri).ok_or("Unknown source")?;
                 let offset = position_byte(source, &params["position"])?;
                 let object = self
@@ -388,9 +421,7 @@ impl Host {
                 {
                     self.components = components::State::default();
                 }
-                self.sources.clear();
-                self.declared.clear();
-                self.last_analysis = None;
+                self.forget();
                 Ok(Value::Null)
             }
             // Reached only in a build without the `components` feature.
@@ -428,12 +459,35 @@ impl Host {
             .or_else(|| self.loaded.as_ref().map(|l| &l.library))
             .ok_or_else(|| "Load a compatible language pack first".into())
     }
+    /// The text of `uri` that the model was read from.
     fn source(&self, uri: &str) -> Option<&str> {
         self.sources
             .get(uri)
             .map(String::as_str)
             .or_else(|| self.views.as_ref()?.source(uri))
             .or_else(|| self.loaded.as_ref()?.texts.get(uri).map(String::as_str))
+    }
+    /// The text of `uri` as it is now.
+    fn text(&self, uri: &str) -> Option<&str> {
+        self.texts
+            .get(uri)
+            .map(String::as_str)
+            .or_else(|| self.source(uri))
+    }
+    /// Whether the text of `uri` is no longer what the model was read from.
+    /// A position in it, or a place in it, means nothing to the model then.
+    fn edited_since_clean(&self, uri: &str) -> bool {
+        self.views
+            .as_ref()
+            .is_some_and(|views| views.edited_since_clean(uri))
+    }
+    /// Drop every buffer and what was learned from them.
+    fn forget(&mut self) {
+        self.sources.clear();
+        self.texts.clear();
+        self.dependencies.clear();
+        self.declared.clear();
+        self.last_analysis = None;
     }
     fn range(&self, object: Obj<'_>) -> Value {
         let (start, end) = object.span();
@@ -450,12 +504,11 @@ impl Host {
         {
             self.components.clear_project();
         }
-        if let Some(views) = &mut self.views {
-            views.invalidate();
-        }
+        // The shared host decides whether its last clean reading outlives
+        // this one. Until it has answered, nothing here is replaced.
         self.revision = request.revision;
         self.last_analysis = None;
-        self.sources = request
+        self.texts = request
             .sources
             .iter()
             .map(|s| (s.uri.clone(), s.text.clone()))
@@ -470,15 +523,30 @@ impl Host {
                 mounted: None,
             };
         if self.views.is_none() {
+            self.sources = self.texts.clone();
+            self.dependencies.clear();
             // Resolve descriptor/archives through the same language-owned code,
             // preserving useful errors for editor sessions without a pack.
             let project = self.project.try_borrow().map_err(|e| e.to_string())?;
             view_loading::resolve_project(&project, &request.sources)?;
             return Err("Load a language pack to analyze SysML/KerML".into());
         }
-        let mut result=self.views.as_mut().ok_or("Load a language pack first")?.dispatch(json!({
-            "method":"workspace/analyze","params":{"revision":request.revision,"sources":request.sources,"projectNodesOnly":request.project_nodes_only}
-        }))?;
+        let params = json!({"revision":request.revision,"sources":request.sources,
+            "projectNodesOnly":request.project_nodes_only,"continues":request.continues});
+        let answered = self
+            .views
+            .as_mut()
+            .ok_or("Load a language pack first")?
+            .dispatch(json!({"method":"workspace/analyze","params":params}));
+        let mut result = match answered {
+            Ok(result) => result,
+            Err(refusal) => {
+                // The shared host holds no model now.
+                self.sources = self.texts.clone();
+                self.dependencies.clear();
+                return Err(refusal);
+            }
+        };
         self.sync_analysis(&mut result)?;
         Ok(result)
     }
@@ -490,10 +558,19 @@ impl Host {
         self.revision = analysis["revision"]
             .as_u64()
             .ok_or("Analysis has no revision")?;
-        self.sources = view_loading::project_buffers(
-            self.views.as_ref().ok_or("No shared view host")?,
-            analysis,
-        );
+        // An answer from an earlier clean reading leaves that reading's text
+        // and dependencies in place.
+        if analysis["lastClean"].is_null() {
+            let views = self.views.as_ref().ok_or("No shared view host")?;
+            self.texts = views.sources().clone();
+            self.sources = view_loading::project_buffers(views, analysis);
+            self.dependencies = analysis["dependencyUris"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|uri| uri.as_str().map(str::to_owned))
+                .collect();
+        }
         self.explain(analysis);
         self.archive_problems(analysis);
         self.last_analysis = Some(analysis.clone());
@@ -505,7 +582,11 @@ impl Host {
     fn archive_problems(&self, analysis: &mut Value) {
         let findings = self.project.borrow().findings.take();
         let mut problems = findings.problems;
-        if let Some(model) = self.project_model() {
+        // The index is checked against this reading's model, not an earlier one.
+        if let Some(model) = self
+            .project_model()
+            .filter(|_| analysis["lastClean"].is_null())
+        {
             let resources = findings.index.iter().map(|e| e.uri.as_str()).collect();
             let declared = view_loading::top_level_names(model, &resources);
             for entry in &findings.index {
@@ -548,7 +629,7 @@ impl Host {
             return;
         }
         let mut project_names = BTreeSet::new();
-        for (uri, text) in &self.sources {
+        for (uri, text) in &self.texts {
             project_names.extend(
                 self.declared
                     .get(uri)

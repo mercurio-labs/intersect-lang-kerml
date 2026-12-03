@@ -32,11 +32,44 @@ name every state, action, part or item already has. Any other diagnostic keeps
 the engine's wording without the element address in front.
 
 Suggestions draw on the standard library's top-level packages and on the names
-the project declares. A project with an error lists no elements, so those
-names are read from `def` and `package` declarations in the source text, and
-the host remembers the names each source declared when the project last read
+the project declares: those read from `def` and `package` declarations in the
+source text, and those each source declared when the project last read
 cleanly. A name from a reading that is no longer current can therefore be
 suggested until the project reads cleanly again.
+
+## While the text has an error
+
+A reading with an error produces no model. An editor that is being typed in
+has an error most of the time, so an analysis can say that it is an edit of
+the one before, and the host then goes on answering from the last clean
+reading.
+
+- **The request says it is an edit.** `workspace/analyze` takes `continues`:
+  true when the analysis is an edit of the project the host last read. An
+  editor sends it with every analysis after the first of a project, and
+  leaves it out when it opens another.
+- **The answer says what it is made of.** `diagnostics` are the new
+  reading's. `nodes` are the last clean reading's. `lastClean` is
+  `{"revision", "changed"}`: the revision that reading had, and the sources
+  whose text has changed since. It is null when the answer's model is its own
+  reading's.
+- **What the model is goes on being answered:** the outline, symbol search,
+  inspection, views and their diagrams. A diagram's tools that change the
+  model are off, and say why.
+- **What the model computes waits.** `evaluation/*` and the `execution/*`
+  requests that read the model are refused until a reading is clean: a value
+  or a run would be of text that is no longer there.
+- **A place in a changed source has no answer.** Hover and go to definition
+  return null at a position in one. The outline of a changed source is the
+  earlier one, with the ranges that text had.
+- **Completion uses the text as it is now.**
+- **Nothing is kept for an analysis that is not an edit:** one without
+  `continues`, or one the host refuses. The host cannot tell one project from
+  another, so a client that reuses it for another text leaves `continues`
+  out.
+
+The shared rule is in Intersect Views' `docs/architecture.md`, "A reading
+with an error".
 
 ## Navigation
 
