@@ -108,6 +108,43 @@ lists the pack's parts and its library snapshot key, and whether each
 compiler component of the pack matches this `intersect` build (the
 components that differ are why a pack is refused).
 
+## 6. Ask the language host
+
+The editors, the Workbench and this command share one language host. Two
+commands reach it directly. They print what it answers and decide nothing
+themselves.
+
+```sh
+target/release/intersect operations
+```
+
+lists every request the host answers: its name, whether it reads or changes,
+and one line on what it does. `--json` prints the host's own list, with a
+schema for the parameters of each stable request. [operations.md](operations.md)
+is the same list as a page.
+
+```sh
+target/release/intersect call --pack sysml.pack workspace/symbol \
+    --params '{"query": "wheel"}' models/vehicle
+```
+
+sends one request and prints the answer as JSON. The exit status is 0 when
+the host answers and 2 when it refuses.
+
+- **A folder is a project.** The host chooses which of its files belong, so
+  the answer is the one an editor that opened the folder would get. Each file
+  is named `file:///workspace/` and its path below the folder.
+- **Files can be given instead.** They are named below `--workspace-root DIR`
+  when it is given, and below the nearest folder that holds them all when it
+  is not.
+- **The project is analysed first, at revision 1.** `revision` is added to the
+  parameters unless they already hold one.
+- **`workspace/analyze` prints the analysis itself:** the problems, each with
+  its explanation, and the project's named elements.
+- **The pack needs its standard library.** Prepare it once, as in step 2, or
+  build the pack with `intersect pack build ROOT OUT.pack --library`. The
+  host does not parse the library or write to the pack.
+
 ## Evaluate expressions
 
 ```text

@@ -24,6 +24,9 @@ intersect-run = { git = "https://github.com/mercurio-labs/intersect-run.git", re
 intersect-text.workspace = true
 intersect-kerml = { path = "../intersect-kerml" }
 intersect-kerml-eval = { path = "../intersect-kerml-eval" }
+# The language host. `operations` and `call` are its client.
+intersect-kerml-ide = { path = "../intersect-kerml-ide" }
+base64 = "0.22"
 # Project archive (.kpar) inputs, library archives and kpar export.
 intersect-kpar = { path = "../intersect-kpar" }
 serde.workspace = true
