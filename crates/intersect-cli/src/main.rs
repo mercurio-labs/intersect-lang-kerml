@@ -34,11 +34,60 @@ use std::process::ExitCode;
 /// on a thread with this stack.
 const STACK: usize = 64 * 1024 * 1024;
 
+/// The pack a `pack build ROOT OUT.pack ... --library` wrote.
+fn library_pack(args: &[String]) -> Option<&std::path::Path> {
+    match args {
+        [build, _root, out, rest @ ..]
+            if build == "build" && rest.iter().any(|a| a == "--library") =>
+        {
+            Some(std::path::Path::new(out))
+        }
+        _ => None,
+    }
+}
+
+/// Compile the language host's view functions once and keep them in the
+/// pack, so a host that loads it restores them instead of compiling at every
+/// start. A pack without its library cannot be loaded by a host, so only a
+/// library pack gets them.
+fn with_view_functions(pack: &std::path::Path) -> ExitCode {
+    let pack = pack.to_owned();
+    let stored = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(move || {
+            intersect_kerml_ide::add_view_functions_to_file(&pack).map(|report| (pack, report))
+        })
+        .map_err(|error| format!("cannot start the worker thread: {error}"))
+        .and_then(|worker| {
+            worker
+                .join()
+                .unwrap_or_else(|_| Err("internal error: the worker thread panicked".into()))
+        });
+    match stored {
+        Ok((pack, intersect_kerml_ide::ViewFunctionsReport::Stored(bytes))) => {
+            eprintln!(
+                "stored the view functions in {} ({bytes} bytes)",
+                pack.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Ok(_) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("intersect: the view functions were not stored: {error}");
+            ExitCode::from(2)
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The pack tool has its own arguments, worker thread and exit codes.
     if args.first().map(String::as_str) == Some("pack") {
-        return intersect_kerml_pack::run_args(&args[1..]);
+        let built = intersect_kerml_pack::run_args(&args[1..]);
+        return match library_pack(&args[1..]) {
+            Some(pack) if built == ExitCode::SUCCESS => with_view_functions(pack),
+            _ => built,
+        };
     }
     let worker = std::thread::Builder::new()
         .stack_size(STACK)

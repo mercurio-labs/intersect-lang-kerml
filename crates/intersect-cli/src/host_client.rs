@@ -5,7 +5,10 @@
 //! a project, what they are named and what a request means are the host's.
 use intersect_kerml_ide::Host;
 use serde_json::{Map, Value, json};
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 /// What `operations` and `call` were asked to do.
 #[derive(Debug, PartialEq)]
@@ -120,7 +123,7 @@ fn call(
 ) -> Result<Value, String> {
     let mut host = open(pack)?;
     if !inputs.is_empty() {
-        let mut analysis = read(&mut host, &located(inputs, root)?)?;
+        let mut analysis = read(&mut host, &located(inputs, root)?, &[])?.request;
         // The revision the project is analysed at, unless the caller named one.
         params.entry("revision").or_insert(json!(1));
         analysis.insert("revision".into(), params["revision"].clone());
@@ -169,8 +172,15 @@ fn operations(catalog: &Value, json: bool) -> Result<String, String> {
 fn open(pack: &Path) -> Result<Host, String> {
     let bytes = std::fs::read(pack).map_err(|error| format!("{}: {error}", pack.display()))?;
     let mut host = Host::default();
-    host.load_pack_for_analysis(bytes)
+    let loaded = host
+        .load_pack_for_analysis(bytes)
         .map_err(|error| format!("{}: {error}", pack.display()))?;
+    if loaded["viewFunctions"]["origin"] == "compiled" {
+        eprintln!(
+            "intersect: {} stores no view functions, so this run compiled them. `intersect pack build` with --library stores them.",
+            pack.display()
+        );
+    }
     Ok(host)
 }
 
@@ -180,8 +190,21 @@ fn open(pack: &Path) -> Result<Host, String> {
 struct Listing {
     root: PathBuf,
     entries: Vec<(String, u64)>,
-    /// Loose files were named one by one: each must be a project file.
-    named: bool,
+    /// Files named one by one, each as it was given. Empty for a folder.
+    given: BTreeMap<String, PathBuf>,
+    /// The folder as it was given, when the project is a folder.
+    folder: Option<PathBuf>,
+}
+
+impl Listing {
+    /// How to print the file at `path` below the root: as the user named it.
+    fn shown(&self, path: &str) -> String {
+        match (&self.folder, self.given.get(path)) {
+            (_, Some(given)) => given.display().to_string(),
+            (Some(folder), None) => folder.join(path).display().to_string(),
+            (None, None) => path.to_owned(),
+        }
+    }
 }
 
 /// One folder is the project folder. Files are named below `root` when it is
@@ -200,7 +223,8 @@ fn located(inputs: &[PathBuf], root: Option<&Path>) -> Result<Listing, String> {
         return Ok(Listing {
             root: real(folder)?,
             entries: Vec::new(),
-            named: false,
+            given: BTreeMap::new(),
+            folder: Some(folder.clone()),
         });
     }
     let files = inputs
@@ -233,14 +257,24 @@ fn located(inputs: &[PathBuf], root: Option<&Path>) -> Result<Listing, String> {
             })
             .ok_or("no files")?,
     };
-    let entries = files
-        .iter()
-        .map(|(path, size)| Ok((below(&root, path)?, *size)))
-        .collect::<Result<_, String>>()?;
+    let mut entries = Vec::new();
+    let mut given = BTreeMap::new();
+    for ((path, size), input) in files.iter().zip(inputs) {
+        let name = below(&root, path)?;
+        if let Some(first) = given.insert(name.clone(), input.clone()) {
+            return Err(format!(
+                "{} and {} are the same file",
+                first.display(),
+                input.display()
+            ));
+        }
+        entries.push((name, *size));
+    }
     Ok(Listing {
         root,
         entries,
-        named: true,
+        given,
+        folder: None,
     })
 }
 
@@ -258,11 +292,29 @@ fn below(root: &Path, path: &Path) -> Result<String, String> {
         .map(|names| names.join("/"))
 }
 
-/// Ask the host which listed files are the project, then read those: the
-/// project as `workspace/analyze` takes it.
-fn read(host: &mut Host, listing: &Listing) -> Result<Map<String, Value>, String> {
+/// A project as `workspace/analyze` takes it, and how to print each of its
+/// files: the host's name for a file, then the path the user knows it by.
+struct Project {
+    request: Map<String, Value>,
+    shown: BTreeMap<String, String>,
+}
+
+fn file_bytes(place: &Path) -> Result<Vec<u8>, String> {
+    std::fs::read(place).map_err(|error| format!("{}: {error}", place.display()))
+}
+
+fn archive(uri: &str, place: &Path) -> Result<Value, String> {
+    use base64::Engine;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(file_bytes(place)?);
+    Ok(json!({"uri": uri, "base64": encoded}))
+}
+
+/// Ask the host which listed files are the project, then read those. An
+/// archive named on the command line is a project to analyse; the archives
+/// in the `project_path` folders are there for the ones it uses.
+fn read(host: &mut Host, listing: &Listing, project_path: &[PathBuf]) -> Result<Project, String> {
     let mut entries = listing.entries.clone();
-    if !listing.named {
+    if listing.folder.is_some() {
         // The host says which folders are never part of a project and how
         // many entries a listing may hold, so the walk can stop early.
         let rules = ask(host, "workspace/files", json!({"entries": []}))?;
@@ -276,59 +328,116 @@ fn read(host: &mut Host, listing: &Listing) -> Result<Map<String, Value>, String
         walk(&listing.root, &listing.root, &ignored, most, &mut entries)?;
         entries.sort();
     }
+    let chosen = chosen(host, &entries)?;
+    for (path, _) in &listing.entries {
+        if !chosen.iter().any(|file| &file.path == path) {
+            return Err(format!("{}: not a file of a project", listing.shown(path)));
+        }
+    }
+    let (mut sources, mut archives, mut roots) = (Vec::new(), Vec::new(), Vec::new());
+    let mut request = Map::new();
+    let mut shown = BTreeMap::new();
+    // Where the project's own archives are, so none is offered twice.
+    let mut named = Vec::new();
+    for file in &chosen {
+        let place = listing.root.join(&file.path);
+        let text = || {
+            String::from_utf8(file_bytes(&place)?)
+                .map(|text| text.trim_start_matches('\u{feff}').to_owned())
+                .map_err(|_| format!("{}: not UTF-8 text", place.display()))
+        };
+        match file.kind.as_str() {
+            "source" => sources.push(json!({"uri": file.uri, "text": text()?})),
+            "descriptor" => {
+                request.insert("descriptor".into(), json!(text()?));
+            }
+            "archive" => {
+                archives.push(archive(&file.uri, &place)?);
+                named.extend(place.canonicalize());
+                if listing.given.contains_key(&file.path) {
+                    roots.push(json!(file.uri));
+                }
+            }
+            // View state, palettes and the rest are not part of an analysis.
+            _ => continue,
+        }
+        shown.insert(file.uri.clone(), listing.shown(&file.path));
+    }
+    for (number, folder) in project_path.iter().enumerate() {
+        let failed =
+            |error: std::io::Error| format!("--project-path {}: {error}", folder.display());
+        let mut here = Vec::new();
+        for entry in std::fs::read_dir(folder).map_err(failed)? {
+            let entry = entry.map_err(failed)?;
+            let place = entry.path();
+            if place.is_file() && !place.canonicalize().is_ok_and(|real| named.contains(&real)) {
+                let size = entry.metadata().map_err(failed)?.len();
+                here.push((below(folder, &place)?, size));
+            }
+        }
+        here.sort();
+        for file in chosen_of(host, &here)? {
+            if file.kind == "archive" {
+                // The host's name for the file, below this folder's own root.
+                let uri = file.uri.replacen(
+                    "file:///workspace/",
+                    &format!("file:///project-path/{}/", number + 1),
+                    1,
+                );
+                let place = folder.join(&file.path);
+                archives.push(archive(&uri, &place)?);
+                shown.insert(uri, place.display().to_string());
+            }
+        }
+    }
+    request.insert("sources".into(), Value::Array(sources));
+    if !archives.is_empty() {
+        request.insert("archives".into(), Value::Array(archives));
+    }
+    if !roots.is_empty() {
+        request.insert("roots".into(), Value::Array(roots));
+    }
+    Ok(Project { request, shown })
+}
+
+/// One file the host chose: its path below the folder, the host's name for
+/// it and its kind.
+struct Chosen {
+    path: String,
+    uri: String,
+    kind: String,
+}
+
+/// The listed files the host says are a project's.
+fn chosen(host: &mut Host, entries: &[(String, u64)]) -> Result<Vec<Chosen>, String> {
     let listed: Vec<Value> = entries
         .iter()
         .map(|(path, bytes)| json!({"path": path, "bytes": bytes}))
         .collect();
-    let chosen = ask(host, "workspace/files", json!({"entries": listed}))?;
-    let files = chosen["files"]
+    let answer = ask(host, "workspace/files", json!({"entries": listed}))?;
+    answer["files"]
         .as_array()
-        .ok_or("the host did not answer with the project's files")?;
-    if listing.named {
-        for (path, _) in &entries {
-            if !files.iter().any(|file| file["path"] == **path) {
-                return Err(format!("{path}: not a file of a project"));
-            }
-        }
+        .ok_or("the host did not answer with the project's files")?
+        .iter()
+        .map(|file| {
+            let text = |field: &str| file[field].as_str().map(str::to_owned);
+            Some(Chosen {
+                path: text("path")?,
+                uri: text("uri")?,
+                kind: text("kind")?,
+            })
+        })
+        .collect::<Option<_>>()
+        .ok_or_else(|| "the host named a project file without its path, name or kind".into())
+}
+
+/// `chosen` for a folder that may hold nothing the host knows.
+fn chosen_of(host: &mut Host, entries: &[(String, u64)]) -> Result<Vec<Chosen>, String> {
+    if entries.is_empty() {
+        Ok(Vec::new())
+    } else {
+        chosen(host, entries)
     }
-    let (mut sources, mut archives, mut descriptor) = (Vec::new(), Vec::new(), Value::Null);
-    for file in files {
-        let (Some(path), Some(uri), Some(kind)) = (
-            file["path"].as_str(),
-            file["uri"].as_str(),
-            file["kind"].as_str(),
-        ) else {
-            return Err("the host named a project file without its path, name or kind".into());
-        };
-        let place = listing.root.join(path);
-        let bytes =
-            || std::fs::read(&place).map_err(|error| format!("{}: {error}", place.display()));
-        let text = || {
-            String::from_utf8(bytes()?)
-                .map(|text| text.trim_start_matches('\u{feff}').to_owned())
-                .map_err(|_| format!("{}: not UTF-8 text", place.display()))
-        };
-        match kind {
-            "source" => sources.push(json!({"uri": uri, "text": text()?})),
-            "descriptor" => descriptor = json!(text()?),
-            "archive" => {
-                use base64::Engine;
-                let encoded = base64::engine::general_purpose::STANDARD.encode(bytes()?);
-                archives.push(json!({"uri": uri, "base64": encoded}));
-            }
-            // View state, palettes and the rest are not part of an analysis.
-            _ => {}
-        }
-    }
-    let mut request = Map::new();
-    request.insert("sources".into(), Value::Array(sources));
-    if !descriptor.is_null() {
-        request.insert("descriptor".into(), descriptor);
-    }
-    if !archives.is_empty() {
-        request.insert("archives".into(), Value::Array(archives));
-    }
-    Ok(request)
 }
 
 /// Every file under `folder`, skipping the folders the host ignores and
@@ -359,6 +468,191 @@ fn walk(
         }
     }
     Ok(())
+}
+
+/// `intersect check`: analyse the project and print each problem the host
+/// found, in the host's words. True when the host calls the project clean.
+pub(super) fn check(options: &super::Options) -> Result<bool, String> {
+    let report = checked(options)?;
+    print!("{}", report.lines);
+    if !options.json {
+        eprintln!("{}", report.summary);
+    }
+    Ok(report.clean)
+}
+
+fn checked(options: &super::Options) -> Result<Report, String> {
+    if !options.library.is_empty() || options.no_cache {
+        return Err(
+            "check reads the standard library from the pack and does not prepare it. Build the pack with `intersect pack build ROOT OUT.pack --library`".into(),
+        );
+    }
+    let clock = std::time::Instant::now();
+    let lap = |phase: &str| {
+        if options.timing {
+            eprintln!("{phase}: {} ms", clock.elapsed().as_millis());
+        }
+    };
+    let mut host = open(&options.pack)?;
+    lap("pack loaded");
+    let listing = located(&options.files, options.workspace_root.as_deref())?;
+    let Project { mut request, shown } = read(&mut host, &listing, &options.project_path)?;
+    request.insert("revision".into(), json!(1));
+    request.insert("projectNodesOnly".into(), json!(true));
+    let sources = request["sources"].as_array().map_or(0, Vec::len);
+    let analysis = ask(&mut host, "workspace/analyze", Value::Object(request))
+        .map_err(|refusal| named(&refusal, &shown))?;
+    lap("project analysed");
+    Ok(report(&analysis, &shown, sources, options.json))
+}
+
+/// What `check` prints for one analysis.
+struct Report {
+    /// One line a problem, for stdout.
+    lines: String,
+    /// The count of files and problems, for stderr.
+    summary: String,
+    clean: bool,
+}
+
+/// The path a person knows a resource by: a project file's, or for a file
+/// inside an archive the archive's path, `!/` and the entry.
+fn place(uri: &str, shown: &BTreeMap<String, String>) -> String {
+    if let Some(path) = shown.get(uri) {
+        return path.clone();
+    }
+    if let Some((archive, entry)) = uri.split_once("!/")
+        && let Some(path) = shown.get(archive)
+    {
+        return format!("{path}!/{}", unescaped(entry));
+    }
+    uri.to_owned()
+}
+
+/// `text` with each address the host knows a file by replaced by the path a
+/// person gave, so a refusal names their files.
+fn named(text: &str, shown: &BTreeMap<String, String>) -> String {
+    let mut addresses: Vec<_> = shown.iter().collect();
+    addresses.sort_by_key(|(uri, _)| std::cmp::Reverse(uri.len()));
+    addresses
+        .into_iter()
+        .fold(text.to_owned(), |text, (uri, path)| text.replace(uri, path))
+}
+
+/// `text` with each `%XX` turned back into its byte.
+fn unescaped(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut plain = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = text
+            .get(at + 1..at + 3)
+            .filter(|_| bytes[at] == b'%')
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        plain.push(byte.unwrap_or(bytes[at]));
+        at += if byte.is_some() { 3 } else { 1 };
+    }
+    String::from_utf8_lossy(&plain).into_owned()
+}
+
+/// `sources` is how many model files the project itself gave; the files of
+/// the archives it uses are counted from the analysis.
+fn report(
+    analysis: &Value,
+    shown: &BTreeMap<String, String>,
+    sources: usize,
+    json: bool,
+) -> Report {
+    let rows = |field: &str| analysis[field].as_array().into_iter().flatten();
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let mut lines = String::new();
+    let (mut errors, mut others) = (0, 0);
+    let mut count = |severity: &Value| {
+        if severity == "error" {
+            errors += 1;
+        } else {
+            others += 1;
+        }
+    };
+    for problem in rows("archiveProblems") {
+        count(&problem["severity"]);
+        let file = place(&text(&problem["uri"]), shown);
+        if json {
+            lines += &json!({"severity": problem["severity"], "phase": "archive",
+                "message": problem["message"], "file": file})
+            .to_string();
+        } else {
+            lines += &format!(
+                "{file}: {}[archive]: {}",
+                text(&problem["severity"]),
+                text(&problem["message"])
+            );
+        }
+        lines.push('\n');
+    }
+    // A problem that only follows from another is left out of the text, as
+    // the host allows, unless that would leave nothing to read.
+    let all_follow = rows("diagnostics").all(|d| d["follows"] == true);
+    for diagnostic in rows("diagnostics") {
+        let file = diagnostic["uri"].as_str().map(|uri| place(uri, shown));
+        let start = &diagnostic["range"]["start"];
+        let position = file.as_ref().and_then(|file| {
+            Some((
+                file,
+                start["line"].as_u64()? + 1,
+                start["character"].as_u64()? + 1,
+            ))
+        });
+        if json {
+            let mut line = diagnostic.clone();
+            if let Some((file, row, column)) = position {
+                line["file"] = json!(file);
+                line["line"] = json!(row);
+                line["column"] = json!(column);
+            }
+            count(&diagnostic["severity"]);
+            lines += &line.to_string();
+            lines.push('\n');
+            continue;
+        }
+        if diagnostic["follows"] == true && !all_follow {
+            continue;
+        }
+        count(&diagnostic["severity"]);
+        let explanation = &diagnostic["explanation"];
+        let message = match explanation["message"].as_str() {
+            Some(message) => match explanation["hint"].as_str() {
+                Some(hint) => format!("{message} {hint}"),
+                None => message.to_owned(),
+            },
+            None => text(&diagnostic["message"]),
+        };
+        let code = diagnostic["code"]
+            .as_str()
+            .map(|code| format!(" ({code})"))
+            .unwrap_or_default();
+        let at = position
+            .map(|(file, row, column)| format!("{file}:{row}:{column}: "))
+            .unwrap_or_default();
+        lines += &format!(
+            "{at}{}[{}]: {message}{code}\n",
+            text(&diagnostic["severity"]),
+            text(&diagnostic["phase"])
+        );
+    }
+    let files = sources + rows("dependencyUris").count();
+    let summary = match (errors, others) {
+        (0, 0) => format!("{files} file(s) checked: no problems"),
+        (errors, 0) => format!("{files} file(s) checked: {errors} problem(s)"),
+        (errors, others) => {
+            format!("{files} file(s) checked: {errors} problem(s), {others} warning(s) or note(s)")
+        }
+    };
+    Report {
+        lines,
+        summary,
+        clean: analysis["clean"] == true && errors == 0,
+    }
 }
 
 #[cfg(test)]
@@ -452,6 +746,9 @@ mod tests {
             listing.entries,
             [("a.sysml".to_owned(), 10), ("parts/b.sysml".to_owned(), 10)]
         );
+        // A file is printed as the user named it.
+        assert_eq!(listing.shown("a.sysml"), files[0].display().to_string());
+        assert!(located(&[files[0].clone(), files[0].clone()], None).is_err());
         let listing = located(&files, Some(&folder)).unwrap();
         assert_eq!(listing.entries[1].0, "model/parts/b.sysml");
         assert!(located(&files, Some(&folder.join("target"))).is_err());
@@ -463,8 +760,14 @@ mod tests {
         let project = read(
             &mut host,
             &located(std::slice::from_ref(&folder), None).unwrap(),
+            &[],
         )
         .unwrap();
+        assert_eq!(
+            project.shown["file:///workspace/model/a.sysml"],
+            folder.join("model/a.sysml").display().to_string()
+        );
+        let project = project.request;
         let uris: Vec<&str> = project["sources"]
             .as_array()
             .unwrap()
@@ -480,14 +783,118 @@ mod tests {
         );
         assert_eq!(project["sources"][0]["text"], "package A;");
         // A file named one by one must be a project file.
+        let notes = folder.join("notes.txt");
         let error = read(
             &mut host,
-            &located(&[folder.join("notes.txt")], None).unwrap(),
+            &located(std::slice::from_ref(&notes), None).unwrap(),
+            &[],
         )
         .err()
         .unwrap();
-        assert_eq!(error, "notes.txt: not a file of a project");
+        assert_eq!(
+            error,
+            format!("{}: not a file of a project", notes.display())
+        );
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_refusal_names_the_files_a_person_gave() {
+        let shown = BTreeMap::from([
+            (
+                "file:///workspace/Car.kpar".to_owned(),
+                "Car.kpar".to_owned(),
+            ),
+            (
+                "file:///project-path/1/Wheels.kpar".to_owned(),
+                "deps/Wheels.kpar".to_owned(),
+            ),
+        ]);
+        assert_eq!(
+            named(
+                "file:///workspace/Car.kpar!/.project.json: https://example.org/Wheels.kpar resolves to file:///project-path/1/Wheels.kpar version 1.2.0",
+                &shown
+            ),
+            "Car.kpar!/.project.json: https://example.org/Wheels.kpar resolves to deps/Wheels.kpar version 1.2.0"
+        );
+    }
+
+    #[test]
+    fn a_report_prints_the_host_s_words_and_counts_what_it_shows() {
+        let shown = BTreeMap::from([
+            (
+                "file:///workspace/car.sysml".to_owned(),
+                "model/car.sysml".to_owned(),
+            ),
+            (
+                "file:///project-path/1/lib.kpar".to_owned(),
+                "deps/lib.kpar".to_owned(),
+            ),
+        ]);
+        let at =
+            json!({"start": {"line": 3, "character": 17}, "end": {"line": 3, "character": 21}});
+        let analysis = json!({
+            "clean": false,
+            "dependencyUris": ["file:///project-path/1/lib.kpar!/Lib.sysml"],
+            "archiveProblems": [
+                {"severity": "info", "uri": "file:///project-path/1/lib.kpar", "message": "ignored notes.txt"},
+            ],
+            "diagnostics": [
+                {"uri": "file:///workspace/car.sysml", "severity": "error", "phase": "link",
+                 "code": "Unresolved", "message": "car.sysml#4.type: no element named 'Whel'", "range": at,
+                 "explanation": {"message": "`Whel` is not a known type here.", "hint": "Did you mean `Wheel`?"}},
+                {"uri": "file:///workspace/car.sysml", "severity": "error", "phase": "link",
+                 "message": "unresolved reference", "follows": true, "range": at,
+                 "explanation": {"message": "A name here is not known."}},
+                {"uri": "file:///project-path/1/lib.kpar!/My%20Lib.sysml", "severity": "warning",
+                 "phase": "validate", "message": "engine words",
+                 "range": {"start": {"line": 0, "character": 0}, "end": {"line": 0, "character": 1}}},
+                {"uri": null, "severity": "error", "phase": "link", "message": "nowhere"},
+            ],
+        });
+        let text = report(&analysis, &shown, 1, false);
+        let expected = [
+            "deps/lib.kpar: info[archive]: ignored notes.txt",
+            "model/car.sysml:4:18: error[link]: `Whel` is not a known type here. Did you mean `Wheel`? (Unresolved)",
+            "deps/lib.kpar!/My Lib.sysml:1:1: warning[validate]: engine words",
+            "error[link]: nowhere",
+        ];
+        assert_eq!(text.lines.lines().collect::<Vec<_>>(), expected);
+        assert_eq!(
+            text.summary,
+            "2 file(s) checked: 2 problem(s), 2 warning(s) or note(s)"
+        );
+        assert!(!text.clean);
+
+        // As JSON every problem is printed, each as the host gave it with its place added.
+        let lines = report(&analysis, &shown, 1, true).lines;
+        let rows: Vec<Value> = lines
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(rows.len(), 5);
+        assert_eq!(
+            rows[0],
+            json!({"severity": "info", "phase": "archive", "message": "ignored notes.txt", "file": "deps/lib.kpar"})
+        );
+        assert_eq!(
+            (&rows[1]["file"], &rows[1]["line"], &rows[1]["column"]),
+            (&json!("model/car.sysml"), &json!(4), &json!(18))
+        );
+        assert_eq!(rows[1]["explanation"]["hint"], "Did you mean `Wheel`?");
+        assert_eq!(rows[2]["follows"], true);
+        assert!(rows[4].get("file").is_none());
+
+        // Nothing to say, and the host's verdict stands.
+        let clean = report(&json!({"clean": true, "diagnostics": []}), &shown, 3, false);
+        assert_eq!(
+            (clean.lines.as_str(), clean.summary.as_str(), clean.clean),
+            ("", "3 file(s) checked: no problems", true)
+        );
+        // When every problem follows from another, they are still shown.
+        let only = json!({"clean": false, "diagnostics": [
+            {"uri": null, "severity": "error", "phase": "link", "message": "m", "follows": true}]});
+        assert_eq!(report(&only, &shown, 1, false).lines, "error[link]: m\n");
     }
 
     #[test]
@@ -539,5 +946,122 @@ mod tests {
             Err("Unsupported language method: model/everything".into())
         );
         std::fs::remove_dir_all(&folder).map_err(|e| e.to_string())
+    }
+
+    /// A `.kpar` with these entries, written the way an exporter writes one.
+    fn archive_of(project: Value, index: Value, model: &str) -> Result<Vec<u8>, String> {
+        use sha2::{Digest, Sha256};
+        let meta = json!({
+            "checksum": {"model/car.sysml": {"algorithm": "SHA256",
+                "value": format!("{:x}", Sha256::digest(model.as_bytes()))}},
+            "created": "2026-12-03T00:00:00Z",
+            "includesDerived": false, "includesImplied": false,
+            "index": index,
+            "metamodel": "https://www.omg.org/spec/SysML/20250201",
+        });
+        let entry = |path: &str, bytes: Vec<u8>| intersect_kpar::zip::ZipEntry {
+            path: path.into(),
+            bytes,
+        };
+        intersect_kpar::zip::write(&[
+            entry(".project.json", project.to_string().into_bytes()),
+            entry(".meta.json", meta.to_string().into_bytes()),
+            entry("model/car.sysml", model.as_bytes().to_vec()),
+        ])
+        .map_err(|e| format!("{e:?}"))
+    }
+
+    #[test]
+    #[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+    fn check_reads_an_archive_what_it_uses_and_its_index() -> Result<(), String> {
+        let Some(pack) = std::env::var_os("INTERSECT_IDE_TEST_PACK") else {
+            eprintln!("SKIPPED: INTERSECT_IDE_TEST_PACK is unset");
+            return Ok(());
+        };
+        let pack = pack.to_string_lossy();
+        let folder = std::env::temp_dir().join(format!("intersect-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("deps")).map_err(|e| e.to_string())?;
+        let write = |name: &str, bytes: Vec<u8>| {
+            std::fs::write(folder.join(name), bytes).map_err(|e| e.to_string())
+        };
+        write(
+            "deps/Wheels.kpar",
+            archive_of(
+                json!({"name": "Wheels", "version": "1.2.0"}),
+                json!({"Wheels": "model/car.sysml"}),
+                "package Wheels {\n  part def Wheel;\n}\n",
+            )?,
+        )?;
+        let uses = json!({"name": "Car", "version": "1.0.0", "usage": [
+            {"resource": "https://www.omg.org/spec/SysML/20250201/Systems-Library.kpar",
+             "versionConstraint": "2.0.0"},
+            {"resource": "https://example.org/Wheels.kpar", "versionConstraint": "1.0.0"},
+        ]});
+        let car = "package Car {\n  private import Wheels::*;\n  part wheel : Wheel;\n}\n";
+        write(
+            "Car.kpar",
+            archive_of(uses.clone(), json!({"Car": "model/car.sysml"}), car)?,
+        )?;
+        write(
+            "Indexed.kpar",
+            archive_of(
+                uses,
+                json!({"Car": "model/car.sysml", "Truck": "model/car.sysml"}),
+                car,
+            )?,
+        )?;
+        let run = |arguments: &str| {
+            let place = |name: &str| folder.join(name).to_string_lossy().into_owned();
+            let mut words = words(&format!("check --pack {pack}"));
+            for word in arguments.split_whitespace() {
+                words.push(match word.strip_prefix('@') {
+                    Some(name) => place(name),
+                    None => word.to_owned(),
+                });
+            }
+            checked(&super::super::options(&words)?)
+        };
+
+        // The archive is the project; what it uses comes from the project path,
+        // and a standard library usage is noted, not checked.
+        let named = |name: &str| folder.join(name).to_string_lossy().into_owned();
+        let report = run("--project-path @deps @Car.kpar")?;
+        assert!(report.clean, "{}", report.lines);
+        assert_eq!(
+            report.lines,
+            format!(
+                "{}: info[archive]: usage https://www.omg.org/spec/SysML/20250201/Systems-Library.kpar is provided by the pack's standard library (versionConstraint '2.0.0' not checked)\n",
+                named("Car.kpar")
+            )
+        );
+        assert_eq!(
+            report.summary,
+            "2 file(s) checked: 0 problem(s), 1 warning(s) or note(s)"
+        );
+
+        // Without the project path the usage is not resolved, in the person's file names.
+        let refused = run("@Car.kpar").map(|report| report.lines).err();
+        assert_eq!(
+            refused,
+            Some(format!(
+                "{}!/.project.json: usage https://example.org/Wheels.kpar is not resolved: no archive named 'Wheels.kpar' was given or found on the project path",
+                named("Car.kpar")
+            ))
+        );
+
+        // An index entry must name a top-level member of its file.
+        let report = run("--project-path @deps @Indexed.kpar")?;
+        assert!(!report.clean);
+        assert!(
+            report.lines.contains(&format!(
+                "{}!/.meta.json: error[archive]: index entry 'Truck': model/car.sysml declares no top-level member 'Truck'\n",
+                named("Indexed.kpar")
+            )),
+            "{}",
+            report.lines
+        );
+        let _ = std::fs::remove_dir_all(&folder);
+        Ok(())
     }
 }

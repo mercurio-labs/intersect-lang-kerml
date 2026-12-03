@@ -44,7 +44,7 @@ const USAGE: &str = "usage:
   intersect pack host-pack|dump-json|check|check-library ...   (run `intersect pack` for their arguments)
   intersect operations [--json]
   intersect call --pack PACK METHOD [--params JSON | --params-file FILE] [--workspace-root DIR] [FOLDER | FILE...]
-  intersect check  --pack PACK [OPTIONS] FILE...
+  intersect check  --pack PACK [--json] [--project-path DIR] [--workspace-root DIR] [--timing] FOLDER | FILE...
   intersect export --pack PACK --format json|xmi --out DIR [OPTIONS] FILE...
   intersect export --pack PACK --format kpar --out DIR --project-name NAME --project-version VERSION [OPTIONS] FILE...
   intersect info   --pack PACK
@@ -484,6 +484,9 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         return client::run(client::request(word, &args[1..])?);
     }
     let options = options(args)?;
+    if options.command == Command::Check {
+        return client::check(&options);
+    }
     let analysis = options.analysis.as_ref().map(analysis::load).transpose()?;
     let binding = options
         .binding

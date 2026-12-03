@@ -12,14 +12,16 @@ exports it. Commands run from the repository root.
 
 ```sh
 cargo build --release -p intersect-cli
-target/release/intersect pack build . sysml.pack
+target/release/intersect pack build . sysml.pack --library
 ```
 
 `intersect pack build` compiles the pinned Pilot grammars, migrates the SysML
 metamodel and compiles the Rcore bindings (name resolution, defaults and
 implicit elements) into `sysml.pack`. This takes 15 to 25 minutes on a
 16-core machine, almost all of it compiling the bindings, and is needed only
-once per Intersect build.
+once per Intersect build. With `--library` it also parses the 94 files of the
+standard library under ROOT and stores the result, and stores the compiled
+view functions, so that a command starts in about two seconds.
 
 A pack is tied to the build that made it. `intersect pack build` and the
 commands that read the pack are one binary, so they always agree. After
@@ -29,26 +31,22 @@ sysml.pack --previous sysml.pack`, which reuses the parts that did not change.
 A host with its own dependency graph, such as Mercurio, builds its pack with
 a small binary of its own that calls `intersect_kerml_pack::main`.
 
-## 2. Prepare the standard library (once)
+## 2. The standard library
 
-The first check parses the 94 files of the standard library and saves a
-snapshot of the result into the pack, so later runs load it in a fraction of
-a second:
+`check` reads the standard library from the pack and never writes to the
+pack, so the pack must be built with `--library` as in step 1. A pack built
+without it is refused: "Pack has no standard library".
+
+`eval`, `export` and `analyze` can still prepare the library themselves for
+such a pack. Give them `--library` once:
 
 ```sh
-target/release/intersect check --pack sysml.pack \
-  --library fixtures/native-pilot/v1/sources/sysml.library \
-  "fixtures/native-pilot/v1/sources/sysml/src/examples/Simple Tests/PartTest.sysml"
+target/release/intersect export --pack sysml.pack --format json --out out \
+  --library fixtures/native-pilot/v1/sources/sysml.library model.sysml
 ```
 
 This prints `intersect: saved the library snapshot into sysml.pack`; it took
-under 3 minutes on a busy 16-core machine. Later checks of a few files take
-a few seconds: the snapshot itself loads in about 0.2 s, binding the languages
-about 1 s.
-
-`--library` is needed only while the pack holds no library snapshot. From
-then on the pack also stores the library sources, so a stale snapshot (after
-a pack rebuild) is re-prepared without `--library`.
+under 3 minutes on a busy 16-core machine.
 
 ## 3. Check models
 
@@ -56,17 +54,20 @@ a pack rebuild) is re-prepared without `--library`.
 target/release/intersect check --pack sysml.pack model.sysml other.kerml
 ```
 
-Files with the `.kerml` extension are read as KerML, the rest as SysML. All
-files load together, on top of the standard library, so they may reference
-each other and the library. Each problem is printed as
+`check` asks the language host, the same one the editors and the Workbench
+use, and prints what it answers. A folder can be given instead of files: it
+is a project, and the host chooses which of its files belong. Files with the
+`.kerml` extension are read as KerML, the rest as SysML. All files load
+together, on top of the standard library, so they may reference each other
+and the library. Each problem is printed as
 
 ```text
-ActionTest.sysml:33:25: error[link]: redefinedFeature: no element named 'receiver'
-demo.sysml:5:5: error[parse]: No viable predicted alternative
+names.sysml:3:12: error[link]: `Whel` is not a known type here. Did you mean `Wheel`? (Unresolved)
+demo.sysml:3:3: error[parse]: SysML does not expect `part` here. The line before looks unfinished. It may be missing its `;`. (Syntax)
 2 file(s) checked: 2 problem(s)
 ```
 
-with the phase that found it: `parse`, `link` (name resolution),
+in the host's own words, with the phase that found it: `parse`, `link` (name resolution),
 `implicit`, `defaults`, `validate` (structural validation) or `check` (the
 language's validation rules, `bind validate` in Rcore). A validation rule
 may also report a warning or a note, printed as `warning[check]` or
@@ -78,9 +79,16 @@ Imports.kerml:4:1: error[check]: Top level import must be private (validateImpor
 
 Rules ported from the Pilot use the Pilot's issue code verbatim; a
 structural problem's code is its kind (`Multiplicity`, `TargetType`, ...).
-With `--json`, each problem is one JSON object per line (`severity`
-(`error`, `warning` or `info`), `phase`, `message`, and `code`, `rule`,
-`feature`, `file`, `line`, `column`, `element` when known).
+A problem that only follows from another one is left out, unless every
+problem does. The column counts UTF-16 units, as editors do.
+
+With `--json`, each problem is one JSON object per line: the host's
+diagnostic as it is (`severity` (`error`, `warning` or `info`), `phase`,
+`message`, `code`, `rule`, `feature`, `name`, `range`, `uri`, and when the
+host has them `explanation`, `fixes` and `follows`), with `file`, `line` and
+`column` added. Every problem is printed, including those that follow from
+another. `uri` is the host's name for the file, `file:///workspace/` and
+its path below the project folder.
 
 Exit status: 0 when no problem is an error (warnings and notes do not
 count), 1 when one is, 2 for a usage or host error (a missing file, a
@@ -141,9 +149,9 @@ the host answers and 2 when it refuses.
   parameters unless they already hold one.
 - **`workspace/analyze` prints the analysis itself:** the problems, each with
   its explanation, and the project's named elements.
-- **The pack needs its standard library.** Prepare it once, as in step 2, or
-  build the pack with `intersect pack build ROOT OUT.pack --library`. The
-  host does not parse the library or write to the pack.
+- **The pack needs its standard library.** Build the pack with `intersect
+  pack build ROOT OUT.pack --library`, as in step 1. The host does not parse
+  the library or write to the pack.
 
 ## Evaluate expressions
 
@@ -352,8 +360,8 @@ the IRI's last segment, among the inputs and the `.kpar` files in each
 `--project-path` folder, and its `versionConstraint` (Semantic Versioning,
 `1.0.0` meaning `^1.0.0`) must match that archive's `version`.
 
-The standard library can come from the OMG archives too: repeat
-`--library` for each `.kpar`. Their files load as `<archive>!/<file>`, so
+For `eval`, `export` and `analyze`, the standard library can come from the
+OMG archives too: repeat `--library` for each `.kpar`. Their files load as `<archive>!/<file>`, so
 the pack prepares a separate snapshot for them once.
 
 To write the input files as an archive:
@@ -375,11 +383,12 @@ give equal bytes. The format is described in
 
 | Option | Meaning |
 |---|---|
-| `--library DIR` | Standard library sources, when the pack has no usable snapshot; or `--library FILE.kpar`, repeated, for library archives |
+| `--library DIR` | Standard library sources, when the pack has no usable snapshot; or `--library FILE.kpar`, repeated, for library archives. Not for `check`, which reads the library from the pack |
 | `--project-path DIR` | Folder of `.kpar` files that archive inputs' `usage` resolves against (repeatable) |
 | `--project-name`, `--project-version` | Project name and version of `export --format kpar` |
-| `--read-only` | Never write the library snapshot into the pack |
-| `--no-library-cache` | Parse the library even when the pack holds a snapshot (debug) |
+| `--read-only` | Never write the library snapshot into the pack. `check` never does |
+| `--no-library-cache` | Parse the library even when the pack holds a snapshot (debug). Not for `check` |
+| `--workspace-root DIR` | The folder that files given to `check` or `call` are named below |
 | `--json` | Problems as JSON lines |
 | `--timing` | Phase times on stderr |
 

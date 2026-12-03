@@ -16,6 +16,11 @@ use std::{
 pub(super) struct ProjectEnvironment {
     pub descriptor: Option<String>,
     pub archives: Vec<ArchiveInput>,
+    /// The archives analysed as projects themselves, by URI. Any other
+    /// archive is loaded only when a root uses it.
+    pub roots: Vec<String>,
+    /// What the last load found in the archives it read.
+    pub findings: RefCell<ArchiveFindings>,
     #[cfg(feature = "components")]
     pub mounted: Option<crate::components::MountedSources>,
 }
@@ -27,6 +32,26 @@ pub(super) struct ResolvedSources {
     sources: Vec<Source>,
     reference_sources: BTreeMap<String, String>,
     metadata: ProjectMetadata,
+    findings: ArchiveFindings,
+}
+
+/// What reading and resolving a project's archives found beside the model.
+#[derive(Default)]
+pub(super) struct ArchiveFindings {
+    /// `{"severity", "uri", "message"}`, in the order found.
+    pub problems: Vec<serde_json::Value>,
+    /// The index of every loaded archive, to check against the model.
+    pub index: Vec<IndexEntry>,
+}
+
+/// One `.meta.json` index entry: `name` is a top-level member of `path`.
+pub(super) struct IndexEntry {
+    /// The `.meta.json` that holds the entry, as a URI.
+    pub meta: String,
+    pub name: String,
+    pub path: String,
+    /// The resource `path` loads under.
+    pub uri: String,
 }
 pub(super) fn resolve_project(
     environment: &ProjectEnvironment,
@@ -63,14 +88,27 @@ pub(super) fn resolve_project(
                 .map_err(|e| e.to_string())?,
         );
     }
-    let resolution = if project.is_some() {
-        Some(intersect_kpar::resolve(&archives, &[0]).map_err(|errors| {
-            errors
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("\n")
-        })?)
+    // The descriptor is the first root. An archive named as a root is one too.
+    let mut roots: Vec<usize> = project.iter().map(|_| 0).collect();
+    for root in &environment.roots {
+        let index = archives
+            .iter()
+            .position(|archive| &archive.uri == root)
+            .ok_or_else(|| format!("Root archive was not supplied: {root}"))?;
+        if !roots.contains(&index) {
+            roots.push(index);
+        }
+    }
+    let resolution = if !roots.is_empty() {
+        Some(
+            intersect_kpar::resolve(&archives, &roots).map_err(|errors| {
+                errors
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })?,
+        )
     } else {
         None
     };
@@ -111,7 +149,57 @@ pub(super) fn resolve_project(
     {
         return Err("Resolved workspace exceeds 256 sources or 8 MiB of model text".into());
     }
-    let dependencies = resolution.as_ref().map(|r| r.order.iter().filter(|i|**i!=0)
+    let mut findings = ArchiveFindings::default();
+    let problem = |severity: &str, uri: &str, message: String| json!({"severity": severity, "uri": uri, "message": message});
+    if let Some(resolution) = &resolution {
+        let mut provided = BTreeSet::new();
+        for used in &resolution.standard_library {
+            if provided.insert(&used.resource) {
+                let unchecked = used
+                    .version_constraint
+                    .as_ref()
+                    .map(|c| format!(" (versionConstraint '{c}' not checked)"))
+                    .unwrap_or_default();
+                findings.problems.push(problem(
+                    "info",
+                    &used.by,
+                    format!(
+                        "usage {} is provided by the pack's standard library{unchecked}",
+                        used.resource
+                    ),
+                ));
+            }
+        }
+        for index in &resolution.order {
+            let archive = &archives[*index];
+            for warning in &archive.warnings {
+                findings
+                    .problems
+                    .push(problem("warning", &archive.uri, warning.clone()));
+            }
+            for note in &archive.notes {
+                findings
+                    .problems
+                    .push(problem("info", &archive.uri, note.clone()));
+            }
+            for (name, path) in &archive.meta.index {
+                // A path the archive does not hold is already a read warning.
+                if archive.sources.iter().any(|source| &source.path == path) {
+                    findings.index.push(IndexEntry {
+                        meta: format!("{}!/{}.meta.json", archive.uri, archive.root),
+                        name: name.clone(),
+                        path: path.clone(),
+                        uri: intersect_kpar::archive::entry_uri(
+                            &archive.uri,
+                            &format!("{}{path}", archive.root),
+                        ),
+                    });
+                }
+            }
+        }
+    }
+    let descriptor = project.is_some();
+    let dependencies = resolution.as_ref().map(|r| r.order.iter().filter(|i| !(descriptor && **i == 0))
             .map(|i|json!({"uri":archives[*i].uri,"name":archives[*i].project.name,"version":archives[*i].project.version}))
             .collect()).unwrap_or_default();
     Ok(ResolvedSources {
@@ -127,8 +215,43 @@ pub(super) fn resolve_project(
                 .cloned()
                 .collect(),
         },
+        findings,
     })
 }
+/// The top-level member names of each resource in `resources`: the declared
+/// names of the root namespace's owned members and the names of its
+/// memberships (aliases).
+pub(super) fn top_level_names<'m>(
+    model: &'m intersect_model::core::frozen::Model,
+    resources: &BTreeSet<&str>,
+) -> BTreeMap<&'m str, BTreeSet<&'m str>> {
+    let mut names: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for object in model.objects() {
+        let resource = object.resource();
+        if !resources.contains(resource) {
+            continue;
+        }
+        let Some((parent, _)) = object.container() else {
+            continue;
+        };
+        let name = match parent.container() {
+            // `object` is a membership of the root namespace.
+            None => object
+                .feature("memberName")
+                .and_then(|feature| object.str(feature)),
+            // `object` is the member a root membership owns.
+            Some((grandparent, _)) if grandparent.container().is_none() => object
+                .feature("declaredName")
+                .and_then(|feature| object.str(feature)),
+            Some(_) => None,
+        };
+        if let Some(name) = name.filter(|name| !name.is_empty()) {
+            names.entry(resource).or_default().insert(name);
+        }
+    }
+    names
+}
+
 impl SourceLoader for Loader {
     fn load(&self, project_sources: &[Source]) -> Result<LoadedSources, String> {
         let environment = self.project.try_borrow().map_err(|e| e.to_string())?;
@@ -137,6 +260,7 @@ impl SourceLoader for Loader {
             return mounted.load(&self.loaded, project_sources);
         }
         let resolved = resolve_project(&environment, project_sources)?;
+        environment.findings.replace(resolved.findings);
         let mut reference_sources = self.loaded.texts.clone();
         for source in &resolved.sources {
             if reference_sources.contains_key(&source.uri) {
