@@ -84,17 +84,10 @@ impl Host {
             .ok_or("Missing query")?
             .trim()
             .to_lowercase();
-        let dependencies: BTreeSet<&str> = self
-            .last_analysis
-            .iter()
-            .flat_map(|analysis| analysis["dependencyUris"].as_array())
-            .flatten()
-            .filter_map(Value::as_str)
-            .collect();
         let project: BTreeSet<String> = self
             .sources
             .keys()
-            .filter(|uri| !dependencies.contains(uri.as_str()))
+            .filter(|uri| !self.dependencies.contains(uri.as_str()))
             .cloned()
             .collect();
         let nodes = model_nodes_in_resources(self.model()?, Some(&project));

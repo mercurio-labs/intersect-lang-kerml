@@ -9,19 +9,24 @@ impl Host {
         self.check_revision(params)?;
         let views = self.views.as_ref().ok_or("No accepted view host")?;
         let model = views.accepted_project().ok_or("No current project model")?;
-        if !self.documents.matches_sources(|uri| self.source(uri)) {
+        if !self.documents.matches_sources(|uri| self.text(uri)) {
             return Err("Open documents differ from the current analysis".into());
         }
         let uri = params["textDocument"]["uri"]
             .as_str()
             .ok_or("Missing document URI")?;
-        let text = self.source(uri).ok_or("Unknown source")?;
+        let current = self.text(uri).ok_or("Unknown source")?;
         if !self
             .documents
-            .matches(uri, text, params["textDocument"]["version"].as_i64())
+            .matches(uri, current, params["textDocument"]["version"].as_i64())
         {
             return Err("Document differs from the current analysis".into());
         }
+        // The references were read from an earlier text of this source.
+        if self.edited_since_clean(uri) {
+            return Ok(Value::Null);
+        }
+        let text = self.source(uri).ok_or("Unknown source")?;
         let offset = position_byte(text, &params["position"])?;
         let Some(reference) = views
             .navigation()
