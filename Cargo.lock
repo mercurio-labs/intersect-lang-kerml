@@ -383,7 +383,7 @@ dependencies = [
 [[package]]
 name = "intersect-view-engine"
 version = "0.0.0"
-source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ca1a6f2e40a265db49a59f7114d3527fed70c174#ca1a6f2e40a265db49a59f7114d3527fed70c174"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=11f1d5070af8803455729e22b8794841692caf24#11f1d5070af8803455729e22b8794841692caf24"
 dependencies = [
  "intersect-views",
  "serde_json",
@@ -393,7 +393,7 @@ dependencies = [
 [[package]]
 name = "intersect-view-host"
 version = "0.0.0"
-source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ca1a6f2e40a265db49a59f7114d3527fed70c174#ca1a6f2e40a265db49a59f7114d3527fed70c174"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=11f1d5070af8803455729e22b8794841692caf24#11f1d5070af8803455729e22b8794841692caf24"
 dependencies = [
  "intersect-build-support",
  "intersect-load",
@@ -410,7 +410,7 @@ dependencies = [
 [[package]]
 name = "intersect-views"
 version = "0.0.0"
-source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=ca1a6f2e40a265db49a59f7114d3527fed70c174#ca1a6f2e40a265db49a59f7114d3527fed70c174"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=11f1d5070af8803455729e22b8794841692caf24#11f1d5070af8803455729e22b8794841692caf24"
 dependencies = [
  "serde",
  "serde_json",

@@ -78,7 +78,9 @@ and [Text rustdoc](https://docs.rs/intersect-text/latest/intersect_text/).
 - Embed the IDE facade for source diagnostics, resolved reference navigation,
   contextual completion, and the supported SysML view and source-edit profile.
   See [editor services](docs/editor-services.md) and
-  [visualization](docs/visualization.md).
+  [visualization](docs/visualization.md). Every request the facade answers is
+  listed in [operations](docs/operations.md), and at run time by
+  `host/operations`.
 - Try mounted read-only libraries with the opt-in `components` feature. The
   hosted prototype accepts self-contained textual KPAR archives. Mounted IDE
   sessions currently support inspection and navigation. See the

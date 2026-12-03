@@ -14,8 +14,8 @@ publish = false
 [workspace.dependencies]
 intersect-load = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "787cd56fe4169d9168e06e92621e0b4a310630ea" }
 # Shared scene contracts and host adapters for the M14 SDK preview.
-intersect-views = { git = "https://github.com/mercurio-labs/intersect-views.git", rev = "ca1a6f2e40a265db49a59f7114d3527fed70c174" }
-intersect-view-host = { git = "https://github.com/mercurio-labs/intersect-views.git", rev = "ca1a6f2e40a265db49a59f7114d3527fed70c174" }
+intersect-views = { git = "https://github.com/mercurio-labs/intersect-views.git", rev = "11f1d5070af8803455729e22b8794841692caf24" }
+intersect-view-host = { git = "https://github.com/mercurio-labs/intersect-views.git", rev = "11f1d5070af8803455729e22b8794841692caf24" }
 intersect-kerml = { path = "crates/intersect-kerml" }
 intersect-kpar = { path = "crates/intersect-kpar" }
 intersect-build-support = "=0.1.0-alpha.2"

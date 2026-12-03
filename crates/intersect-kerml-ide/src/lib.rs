@@ -28,6 +28,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
+pub mod catalog;
 mod completion;
 #[cfg(feature = "components")]
 mod components;
@@ -243,35 +244,41 @@ impl Host {
     }
 
     pub fn dispatch(&mut self, request: Value) -> Result<Value, String> {
-        #[cfg(feature = "components")]
-        if let Some(result) = self.component_dispatch(&request) {
-            return result;
-        }
-        let method = request["method"]
+        use catalog::Method;
+        let requested = request["method"]
             .as_str()
             .ok_or("Request has no method")?
             .to_owned();
-        if method == "views/scene" {
-            return self.views_scene(&request["params"]);
-        }
-        if method == "views/presentationCompatibility" {
-            if self.views.is_none() {
-                return Err("Load a language pack first".into());
+        // Only a listed request is answered: one of this host's own, or a
+        // shared view request it forwards.
+        let Some(method) = Method::named(&requested) else {
+            if catalog::forwarded(&requested) {
+                return self.view_dispatch(request);
             }
-            // `previous` stays the Wave 1 identity for editors that only migrate
-            // v4 layouts. `upgradable` lists every shipped identity.
-            return Ok(json!({
-                "previous": self.shipped_view_presentation_fingerprints.first(),
-                "upgradable": self.shipped_view_presentation_fingerprints,
-                "current": self.view_presentation_fingerprint,
-            }));
-        }
-        if method.starts_with("views/") {
-            return self.view_dispatch(request);
+            return Err(format!("Unsupported language method: {requested}"));
+        };
+        #[cfg(feature = "components")]
+        if let Some(result) = self.component_dispatch(method, &request) {
+            return result;
         }
         let params = &request["params"];
-        match method.as_str() {
-            "initialize" => Ok(json!({
+        match method {
+            // Answered here so that it works before a pack is loaded.
+            Method::HostOperations => catalog::to_json(&catalog::operations()),
+            Method::ViewsScene => self.views_scene(params),
+            Method::ViewsPresentationCompatibility => {
+                if self.views.is_none() {
+                    return Err("Load a language pack first".into());
+                }
+                // `previous` stays the Wave 1 identity for editors that only migrate
+                // v4 layouts. `upgradable` lists every shipped identity.
+                Ok(json!({
+                    "previous": self.shipped_view_presentation_fingerprints.first(),
+                    "upgradable": self.shipped_view_presentation_fingerprints,
+                    "current": self.view_presentation_fingerprint,
+                }))
+            }
+            Method::Initialize => Ok(json!({
                 "protocolVersion":1,"language":{"id":"sysml","name":"KerML / SysML","fileExtensions":["sysml","kerml"]},
                 "capabilities": {"positionEncoding":"utf-16", "textDocumentSync":{"openClose":true,"change":1},
                     "hoverProvider":true, "documentSymbolProvider":true,
@@ -279,20 +286,20 @@ impl Host {
                 "serverInfo":{"name":"Intersect KerML IDE","version":"0.1.0"},
                 "limitations":["Reference completion uses bounded parser probes and the language's existing scope semantics; unsupported grammar contexts retain lexical suggestions."],
             })),
-            "textDocument/didOpen" => self.documents.open(params),
-            "textDocument/didChange" => self.documents.change(params),
-            "textDocument/didClose" => self.documents.close(params),
-            "textDocument/completion" => self.complete(params),
-            "textDocument/definition" => self.definition(params),
-            "evaluation/sites" => self.evaluation_sites(params),
-            "evaluation/evaluate" => self.evaluate_site(params),
-            "execution/sites" => self.execution_sites(params),
-            "execution/lower" => self.execution_lower(params),
-            "execution/key" => self.execution_key(params),
-            "execution/compose" => self.execution_compose(params),
-            "execution/roots" => self.execution_roots(params),
-            "execution/units" => self.execution_units(),
-            "workspace/analyze" => match serde_json::from_value(params.clone()) {
+            Method::TextDocumentDidOpen => self.documents.open(params),
+            Method::TextDocumentDidChange => self.documents.change(params),
+            Method::TextDocumentDidClose => self.documents.close(params),
+            Method::TextDocumentCompletion => self.complete(params),
+            Method::TextDocumentDefinition => self.definition(params),
+            Method::EvaluationSites => self.evaluation_sites(params),
+            Method::EvaluationEvaluate => self.evaluate_site(params),
+            Method::ExecutionSites => self.execution_sites(params),
+            Method::ExecutionLower => self.execution_lower(params),
+            Method::ExecutionKey => self.execution_key(params),
+            Method::ExecutionCompose => self.execution_compose(params),
+            Method::ExecutionRoots => self.execution_roots(params),
+            Method::ExecutionUnits => self.execution_units(),
+            Method::WorkspaceAnalyze => match serde_json::from_value(params.clone()) {
                 Ok(request) => self.analyze(request),
                 Err(error) => {
                     if let Some(views) = &mut self.views {
@@ -302,7 +309,7 @@ impl Host {
                     Err(format!("Invalid workspace request: {error}"))
                 }
             },
-            "intersect/inspect" => {
+            Method::IntersectInspect => {
                 let id = params["id"].as_str().ok_or("Missing element id")?;
                 let model = self.model()?;
                 let object = model
@@ -326,14 +333,14 @@ impl Host {
                     "range":self.range(object),"values":values,"revision":self.revision}),
                 )
             }
-            "intersect/source" => {
+            Method::IntersectSource => {
                 let uri = params["uri"].as_str().ok_or("Missing source URI")?;
                 let text = self
                     .source(uri)
                     .ok_or_else(|| format!("No source text for {uri}"))?;
                 Ok(json!({"uri":uri,"text":text}))
             }
-            "textDocument/hover" => {
+            Method::TextDocumentHover => {
                 self.check_revision(params)?;
                 let uri = params["textDocument"]["uri"]
                     .as_str()
@@ -353,7 +360,7 @@ impl Host {
                     "range":self.range(o),
                 })))
             }
-            "textDocument/documentSymbol" => {
+            Method::TextDocumentDocumentSymbol => {
                 self.check_revision(params)?;
                 let uri = params["textDocument"]["uri"]
                     .as_str()
@@ -371,7 +378,7 @@ impl Host {
                         .collect(),
                 ))
             }
-            "shutdown" => {
+            Method::Shutdown => {
                 self.documents = editing::Documents::default();
                 self.views = None;
                 self.loaded = None;
@@ -383,7 +390,14 @@ impl Host {
                 self.last_analysis = None;
                 Ok(Value::Null)
             }
-            method => Err(format!("Unsupported language method: {method}")),
+            // Reached only in a build without the `components` feature.
+            Method::ComponentsAbortProject
+            | Method::ComponentsAdoptProject
+            | Method::ComponentsCheckUsageSet
+            | Method::ComponentsPrepareProject
+            | Method::ComponentsPrepareUsage => {
+                Err(format!("Unsupported language method: {requested}"))
+            }
         }
     }
 
