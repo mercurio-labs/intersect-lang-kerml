@@ -36,8 +36,9 @@ test.
 | `execution/units` | Read | Preview | Nothing |  | Lists the units a binding may use. |
 | `host/operations` | Read | Preview | Nothing |  | Lists the requests the host answers and describes their parameters and prerequisites. |
 | `initialize` | Read | Preview | Nothing |  | Returns the protocol version, the language identity and the editor capabilities. |
-| `intersect/inspect` | Read | Stable | Analysis |  | Returns an element's class, stored values and source range. |
+| `intersect/inspect` | Read | Stable | Analysis |  | Returns an element's class and the classes above it, its stored values and source range, what contains it and what it contains. |
 | `intersect/source` | Read | Stable | Language |  | Returns the text of a project, dependency or library source. |
+| `model/elements` | Read | Preview | Analysis |  | Lists the elements of a class and its subclasses a page at a time: the project's own, those of what it uses as well, or the standard library's too. |
 | `model/export` | Read | Preview | Analysis |  | Returns the current model's own and dependency sources as model JSON or as one project archive. |
 | `shutdown` | Change | Preview | Nothing |  | Unloads the language pack and clears the documents, sources and current analysis. |
 | `textDocument/completion` | Read | Preview | Nothing |  | Proposes completions at a position in an open document. |

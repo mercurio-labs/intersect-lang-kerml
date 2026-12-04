@@ -3,6 +3,7 @@ mod commands;
 mod completion;
 mod diagnostics;
 mod editors;
+mod elements;
 mod evaluation;
 mod execution;
 mod last_clean;

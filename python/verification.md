@@ -73,3 +73,25 @@ language WASM compile check passed. All seven workspace, native and standalone
 lockfiles were refreshed and resolved offline against the merged core revision.
 
 These merges remain local pending explicit permission to push shared `develop`.
+
+## The package asks the language host — 2026-12-04
+
+The package no longer has an engine of its own. The extension loads one pack
+and opens a language host for each model Python keeps; `Project`, `Model` and
+`Element` present the host's answers (`workspace/files`, `workspace/analyze`,
+`model/elements`, `intersect/inspect`, `intersect/source`).
+
+Checked on macOS arm64 with CPython 3.13, by `tools/python_check.py`:
+
+- The 13 tests in `python/tests` pass against the extension built in place
+  (`--python-out DIR --extension`) and a pack built by the same invocation.
+- Engine start: 2.8 s with the view functions stored in the pack (16.6 s
+  without them, which is why the pack build now stores them in every copy).
+- A model of one small file: about 0.42 s to open a host and analyse.
+- Memory: about 260 to 290 MB for each model kept, of which about 190 MB is
+  the model's own copy of the standard library, as before this change. 32
+  models kept at once took 10.3 GB.
+
+Not checked: the wheel route (`--wheel`, maturin), Windows, and CPython 3.11.
+`Diagnostic.element_id` is gone, because the host does not report it;
+`explanation` and `hint` are new.

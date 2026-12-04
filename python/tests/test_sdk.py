@@ -5,8 +5,8 @@ import json
 import tempfile
 import unittest
 import zipfile
-from intersect_kerml import ClosedError, CompatibilityError, ConflictError, Engine, InvalidModelError, UnsupportedError
-from intersect_kerml.sysml import PartDefinition
+from intersect_kerml import ClosedError, CompatibilityError, ConflictError, Engine, IntersectError, InvalidModelError, UnsupportedError
+from intersect_kerml.sysml import Definition, PartDefinition, PartUsage
 
 
 SOURCE = "package Vehicles { part def Vehicle; part vehicle : Vehicle; }"
@@ -46,6 +46,68 @@ class NativeSDK(unittest.TestCase):
             reopened = self.engine.open(target)
             with reopened.analyze().require_model() as model:
                 self.assertEqual(len(list(model.elements(PartDefinition))), 1)
+
+    def test_each_model_is_kept_by_a_host_of_its_own(self):
+        first = self.project().analyze().require_model()
+        other = self.engine.new_project()
+        with other.transaction() as tx:
+            tx.put_source("rover.sysml", "package Rovers { part def Rover; part def Wheel; }")
+            second = tx.commit()
+        # A later analysis leaves an earlier model as it was, and closing one
+        # leaves the other open.
+        self.assertEqual([p.declared_name for p in first.elements(PartDefinition)], ["Vehicle"])
+        self.assertEqual([p.declared_name for p in second.elements(PartDefinition)], ["Rover", "Wheel"])
+        first.close()
+        self.assertEqual(len(list(second.elements(PartDefinition))), 2)
+        with self.assertRaises(ClosedError):
+            list(first.elements())
+        second.close()
+
+    def test_elements_are_walked_and_read_through_the_host(self):
+        text = "// 🌕 café\r\n" + SOURCE
+        project = self.engine.new_project()
+        with project.transaction() as tx:
+            tx.put_source("vehicle.sysml", text)
+            model = tx.commit()
+        with model:
+            definition, = model.elements(PartDefinition)
+            # Positions are UTF-8 byte offsets whatever comes before them.
+            location = definition.source_location
+            self.assertEqual(text.encode("utf-8")[location.start:location.end].decode("utf-8"), "part def Vehicle;")
+            self.assertTrue(definition.is_instance(Definition))
+            self.assertTrue(definition.is_instance("Element"))
+            self.assertFalse(definition.is_instance(PartUsage))
+            with self.assertRaises(IntersectError):
+                definition.is_instance("NoSuchClass")
+            self.assertEqual(Definition(model, definition.id).id, definition.id)
+            with self.assertRaises(TypeError):
+                PartUsage(model, definition.id)
+            # Up to the package and down again.
+            package = definition.container.container
+            self.assertEqual(package.declared_name, "Vehicles")
+            self.assertIn(definition.id, [member.id for owner in package.children for member in owner.children])
+            stored = definition.stored_properties(raw=True)
+            self.assertEqual(stored["declaredName"], "Vehicle")
+            self.assertEqual(stored["isAbstract"], False)
+            self.assertEqual(definition.get("owningRelationship").id, definition.container.id)
+            usage, = model.elements(PartUsage)
+            typing, = usage.get("ownedRelationship")
+            self.assertEqual(typing.metaclass, "FeatureTyping")
+            # A library element says where it is in a file the project never held.
+            library = next(iter(model.elements(PartDefinition, include_libraries=True)))
+            self.assertIsNotNone(library.source_location.uri)
+
+    def test_a_problem_is_reported_where_it_is_and_in_plain_terms(self):
+        project = self.project()
+        with project.transaction() as tx:
+            tx.put_source("vehicle.sysml", "package Vehicles { part wheel : NoSuch; }")
+            analysis = tx.validate()
+        self.assertFalse(analysis.clean)
+        self.assertIsNone(analysis.model)
+        problem, = analysis.diagnostics
+        self.assertEqual((problem.severity, problem.phase, problem.location.uri), ("error", "link", "vehicle.sysml"))
+        self.assertEqual("package Vehicles { part wheel : NoSuch; }"[problem.location.start:problem.location.end], "NoSuch")
+        self.assertIn("NoSuch", problem.explanation)
 
     def test_invalid_candidate_and_stale_transactions(self):
         project = self.project()

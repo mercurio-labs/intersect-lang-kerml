@@ -205,7 +205,6 @@ version = "0.1.0"
 dependencies = [
  "intersect-build-support",
  "intersect-kerml-pack",
- "intersect-kpar",
  "intersect-load",
  "intersect-model",
  "intersect-text",

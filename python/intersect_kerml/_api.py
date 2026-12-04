@@ -1,9 +1,12 @@
-"""Handwritten Python convenience API over the native language SDK."""
+"""Handwritten Python convenience API. Every answer about a project or a model is
+the language host's; this module holds the files, the transactions and the
+Python objects that present those answers."""
 from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
 import hashlib
+from itertools import accumulate
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -12,7 +15,6 @@ import stat
 import threading
 from types import MappingProxyType
 from typing import Iterator, Mapping, TypeVar, cast
-from urllib.parse import quote
 import uuid
 
 
@@ -59,7 +61,9 @@ class Diagnostic:
     phase: str | None = None
     rule: str | None = None
     feature: str | None = None
-    element_id: str | None = None
+    # The same problem in the modeller's terms, and what to do about it.
+    explanation: str | None = None
+    hint: str | None = None
 
 
 def _freeze(value: object) -> object:
@@ -82,16 +86,39 @@ def _is_link(path: Path) -> bool:
     return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", -1)
 
 
-def _relative(name: str) -> str:
-    path = PurePosixPath(name.replace("\\", "/"))
-    if (not path.parts or path.is_absolute() or any(p in ("..", ".git") or ":" in p for p in path.parts)
-            or path.suffix not in (".sysml", ".kerml")):
-        raise ValueError("Source must be a relative .sysml or .kerml path inside the project")
-    return path.as_posix()
+# The host names a project's files below this root.
+_WORKSPACE = "file:///workspace/"
+
+
+def _shown(uri: str | None) -> str | None:
+    """The host's name for a file, as a path below the project."""
+    return uri[len(_WORKSPACE):] if uri is not None and uri.startswith(_WORKSPACE) else uri
+
+
+class _Text:
+    """One source's text, to turn the host's line and UTF-16 column into the
+    UTF-8 byte offset this API reports."""
+
+    def __init__(self, text: str):
+        self._lines = text.split("\n")
+        self._starts = list(accumulate((len(line.encode("utf-8")) + 1 for line in self._lines), initial=0))
+
+    def offset(self, position: Mapping[str, int]) -> int:
+        line = position["line"]
+        if line >= len(self._lines):
+            return self._starts[-1] - 1
+        before = self._lines[line].encode("utf-16-le")[:2 * position["character"]]
+        return self._starts[line] + len(before.decode("utf-16-le", "ignore").encode("utf-8"))
+
+    def location(self, uri: str, span: Mapping[str, Mapping[str, int]] | None) -> SourceLocation:
+        if span is None:
+            return SourceLocation(_shown(uri), None, None)
+        return SourceLocation(_shown(uri), self.offset(span["start"]), self.offset(span["end"]))
 
 
 class Engine:
-    """Own a native engine. External packs require explicit trust in their producer."""
+    """Own one loaded pack and a language host for each open model. External
+    packs require explicit trust in their producer."""
 
     def __init__(self, pack: str | os.PathLike[str] | None = None, *, trusted: bool = False):
         from . import _native, _generated
@@ -134,11 +161,13 @@ class Engine:
     def capabilities(self) -> Mapping[str, object]:
         return cast(Mapping[str, object], _freeze(self._manifest["capabilities"]))
 
-    def _call(self, method: str, **params):
+    def _call(self, method: str, host: int | None = None, **params):
+        """Ask a model's host, or without one the pack's host, and return its answer."""
         if self._closed:
             raise ClosedError("Engine is closed")
+        payload = json.dumps({"host": host, "params": params}, ensure_ascii=False)
         try:
-            return json.loads(self._native.request(method, json.dumps(params, ensure_ascii=False)))
+            return json.loads(self._native.request(method, payload))
         except RuntimeError as error:
             raise IntersectError(str(error)) from error
 
@@ -164,7 +193,7 @@ _T = TypeVar("_T", bound="Element")
 
 
 class Element:
-    """Read-only element bound to one immutable native snapshot."""
+    """Read-only element of one model, which never changes once it is read."""
     __slots__ = ("_model", "_id")
     _class_key = ""
 
@@ -173,8 +202,7 @@ class Element:
             raise UnsupportedError("Elements come from a model; author sources through a transaction")
         # An explicit handle constructor wraps an existing validated element;
         # it never creates a native object or changes its metaclass.
-        model._call("inspect", id=identity)
-        if self._class_key and not model._call("is_instance", id=identity, **{"class": self._class_key}):
+        if self._class_key and self._class_key not in model._inspect(identity)["classes"]:
             raise TypeError("Element does not conform to this generated wrapper class")
         self._model, self._id = model, identity
 
@@ -185,55 +213,70 @@ class Element:
 
     @property
     def metaclass(self) -> str:
-        return self._model._call("inspect", id=self._id)["class"]
+        return self._model._inspect(self._id)["class"]
 
     @property
     def source_location(self) -> SourceLocation:
-        data = self._model._call("inspect", id=self._id)
-        return SourceLocation(data["uri"], data["start"], data["end"])
+        data = self._model._inspect(self._id)
+        return self._model._location(data["resource"], data["range"])
 
     @property
     def container(self) -> Element | None:
-        data = self._model._call("inspect", id=self._id)["container"]
+        data = self._model._inspect(self._id)["container"]
         return None if data is None else self._model.element(data["id"])
 
     def is_instance(self, metaclass: type[Element] | str) -> bool:
-        return self._model._call("is_instance", id=self._id, **{"class": _class_key(metaclass)})
+        key = _class_key(metaclass)
+        if key not in self._model._engine._manifest["classes"]:
+            raise IntersectError(f"Unknown metaclass {key}")
+        return key in self._model._inspect(self._id)["classes"]
 
     @property
     def children(self) -> tuple[Element, ...]:
-        return tuple(self._model.element(identity) for identity in self._model._call("children", id=self._id))
+        return tuple(self._model.element(identity) for identity in self._model._inspect(self._id)["children"])
 
     def get(self, feature: str, *, raw: bool = False) -> object:
-        self._model._check()
-        description = self._model._engine._manifest["classes"][self.metaclass]["features"].get(feature)
+        return self._get(self._model._inspect(self._id), feature, raw)
+
+    def _get(self, data: Mapping[str, object], feature: str, raw: bool) -> object:
+        """A stored value from the host's answer, as the generated bindings type it."""
+        manifest = self._model._engine._manifest
+        description = manifest["classes"][data["class"]]["features"].get(feature)
         if description is None:
             raise AttributeError(feature)
-        if description["unsupported"] and (not raw or description["feature"]["derived"] or description["feature"].get("volatile")):
+        field = description["feature"]
+        if description["unsupported"] and (not raw or field["derived"] or field.get("volatile")):
             raise UnsupportedError(description["unsupported"])
-        data = self._model._call("get", id=self._id, feature=feature)
+        values = cast(Mapping[str, object], data["values"])
+        many = field["upper"] != 1
+        if field["reference"]:
+            stored = values.get(feature)
+            targets = stored if isinstance(stored, list) else [] if stored is None else [stored]
+            found = tuple(self._model._wrap(target["$ref"], target["class"]) for target in targets if target is not None)
+            return found if many else found[0] if found else None
+        if feature not in values:
+            raise IntersectError("Feature is not stored")
         def decode(value):
             if value is None:
                 return None
-            if data["reference"]:
-                return self._model.element(value)
             if raw:
                 return _freeze(value)
-            enums = self._model._engine._manifest["enums"]
-            if data["target"] in enums:
+            enums = manifest["enums"]
+            if field["target"] in enums:
                 from . import _generated
-                enum = getattr(_generated, enums[data["target"]]["python"])
+                enum = getattr(_generated, enums[field["target"]]["python"])
                 for member in enum:
                     if json.loads(member.value) == value:
                         return member
                 raise IntersectError("Native enum value has no matching generated literal")
             return _freeze(value)
-        return tuple(decode(v) for v in data["value"]) if data["many"] else decode(data["value"])
+        value = values[feature]
+        return tuple(decode(v) for v in cast(list, value)) if many else decode(value)
 
     def stored_properties(self, *, raw: bool = False) -> Mapping[str, object]:
-        names = self._model._call("properties", id=self._id)
+        data = self._model._inspect(self._id)
         # Unsupported codecs remain explicit when using reflection as well.
-        return MappingProxyType({name: self.get(name, raw=raw) for name in names})
+        return MappingProxyType({name: self._get(data, name, raw) for name in cast(Mapping[str, object], data["values"])})
 
 
 def _class_key(value: type[Element] | str | None) -> str | None:
@@ -245,35 +288,47 @@ def _class_key(value: type[Element] | str | None) -> str | None:
 
 
 class Model:
-    def __init__(self, engine: Engine, snapshot: int):
-        self._engine, self._snapshot = engine, snapshot
+    """One accepted model, held by a language host of its own until it is closed."""
+
+    def __init__(self, engine: Engine, host: int, texts: dict[str, _Text]):
+        self._engine, self._host, self._texts = engine, host, texts
         self._closed = False
 
     def _check(self) -> None:
         if self._closed or self._engine._closed:
-            raise ClosedError("Model snapshot or engine is closed")
+            raise ClosedError("Model or engine is closed")
 
     def _call(self, method: str, **params):
         self._check()
-        return self._engine._call(method, snapshot=self._snapshot, **params)
+        return self._engine._call(method, self._host, **params)
 
-    def element(self, identity: str) -> Element:
+    def _inspect(self, identity: str) -> Mapping[str, object]:
+        return self._call("intersect/inspect", id=identity)
+
+    def _location(self, uri: str, span: Mapping[str, Mapping[str, int]] | None) -> SourceLocation:
+        text = self._texts.get(uri)
+        if text is None and span is not None:
+            # A file of the standard library or of something the project uses.
+            text = self._texts[uri] = _Text(self._call("intersect/source", uri=uri)["text"])
+        return SourceLocation(_shown(uri), None, None) if text is None else text.location(uri, span)
+
+    def _wrap(self, identity: str, metaclass: str) -> Element:
         from ._generated import REGISTRY
-        meta = self._call("inspect", id=identity)
-        element = object.__new__(REGISTRY[meta["class"]])
+        element = object.__new__(REGISTRY[metaclass])
         element._model, element._id = self, identity
         return element
 
+    def element(self, identity: str) -> Element:
+        return self._wrap(identity, cast(str, self._inspect(identity)["class"]))
+
     def elements(self, metaclass: type[_T] | str | None = None, *, include_libraries: bool = False) -> Iterator[_T]:
         offset = 0
-        while True:
-            ids = self._call("elements", **{"class": _class_key(metaclass)}, include_libraries=include_libraries,
-                             offset=offset, limit=256)
-            for identity in ids:
-                yield cast(_T, self.element(identity))
-            offset += len(ids)
-            if len(ids) < 256:
-                return
+        while offset is not None:
+            page = self._call("model/elements", revision=1, **{"class": _class_key(metaclass)},
+                              scope="all" if include_libraries else "project", offset=offset, limit=256)
+            for found in page["elements"]:
+                yield cast(_T, self._wrap(found["id"], found["class"]))
+            offset = page["next"]
 
     def close(self) -> None:
         if not self._closed:
@@ -315,55 +370,64 @@ class Project:
         self._engine, self._folder = engine, folder
         self._sources: dict[str, str] = {}
         self._baseline: dict[str, bytes] = {}
+        # The sources the folder held when it was read, to remove deleted ones on save.
+        self._read_sources: set[str] = set()
         self._descriptor: str | None = None
-        self._archives: list[dict[str, str]] = []
+        self._archives: dict[str, bytes] = {}
         self._revision = 0
         self._lock = threading.RLock()
         if folder is not None:
             if not folder.is_dir() or folder.is_symlink():
                 raise ValueError("Project root must be a folder")
-            excluded = {".git", "target", "node_modules", "dist", ".venv", "__pycache__", ".worktrees"}
-            count = 0
-            source_bytes = archive_bytes = 0
+            # The host says which folders are never part of a project and how
+            # many entries a listing may hold, then which listed files belong.
+            rules = engine._call("workspace/files", entries=[])
+            ignored, most = set(rules["ignoredFolders"]), rules["limits"]["entries"]
+            found: dict[str, Path] = {}
             for directory, dirs, files in os.walk(folder, followlinks=False):
-                count += len(dirs) + len(files)
-                if count > 4096:
-                    raise IntersectError("Project exceeds 4096 folder entries")
-                dirs[:] = sorted(d for d in dirs if d not in excluded and not d.startswith(".intersect-save-")
+                dirs[:] = sorted(d for d in dirs if d not in ignored and not d.startswith(".intersect-save-")
                                  and not _is_link(Path(directory, d))
                                  and Path(directory, d).resolve().is_relative_to(folder))
                 for filename in sorted(files):
                     path = Path(directory, filename)
-                    if _is_link(path) or not path.resolve().is_relative_to(folder):
-                        continue
-                    name = path.relative_to(folder).as_posix()
-                    if path.suffix not in (".sysml", ".kerml", ".kpar") and name != ".project.json":
-                        continue
-                    if path.suffix in (".sysml", ".kerml"):
-                        if len(self._sources) >= 256:
-                            raise IntersectError("Project exceeds 256 sources")
-                        remaining = 8 * 1024 * 1024 - source_bytes
-                    elif path.suffix == ".kpar":
-                        if len(self._archives) >= 64:
-                            raise IntersectError("Project exceeds 64 dependency archives")
-                        remaining = 8 * 1024 * 1024 - archive_bytes
-                    else:
-                        remaining = 1024 * 1024
-                    if path.stat().st_size > remaining:
-                        raise IntersectError(f"Project input budget exceeded: {name}")
-                    with path.open("rb") as stream:
-                        data = stream.read(remaining + 1)
-                    if len(data) > remaining:
-                        raise IntersectError(f"Project input grew beyond its budget: {name}")
-                    self._baseline[name] = data
-                    if path.suffix in (".sysml", ".kerml"):
-                        source_bytes += len(data)
-                        self._sources[name] = data.decode("utf-8-sig")
-                    elif name == ".project.json":
-                        self._descriptor = data.decode("utf-8-sig")
-                    else:
-                        archive_bytes += len(data)
-                        self._archives.append({"uri": quote(name, safe="/"), "base64": base64.b64encode(data).decode("ascii")})
+                    if not _is_link(path) and path.resolve().is_relative_to(folder):
+                        found[path.relative_to(folder).as_posix()] = path
+                if len(found) > most:
+                    break  # One past the limit is enough for the host to refuse the listing.
+            sizes = {name: path.stat().st_size for name, path in sorted(found.items())}
+            for file in self._files(sizes).values():
+                name, kind = file["path"], file["kind"]
+                if kind not in ("source", "descriptor", "archive"):
+                    continue  # View state, palettes and the rest are not part of an analysis.
+                with found[name].open("rb") as stream:
+                    data = stream.read(sizes[name] + 1)
+                if len(data) != sizes[name]:
+                    raise IntersectError(f"Project file changed while it was read: {name}")
+                self._baseline[name] = data
+                if kind == "source":
+                    self._sources[name] = data.decode("utf-8-sig")
+                    self._read_sources.add(name)
+                elif kind == "descriptor":
+                    self._descriptor = data.decode("utf-8-sig")
+                else:
+                    self._archives[name] = data
+
+    def _files(self, sizes: Mapping[str, int]) -> dict[str, dict[str, str]]:
+        """The listed files the host says are a project's, by path, each with
+        the host's name for it and its kind. The host refuses a listing over
+        its limits in its own words."""
+        entries = [{"path": name, "bytes": size} for name, size in sorted(sizes.items())]
+        return {file["path"]: file for file in self._engine._call("workspace/files", entries=entries)["files"]}
+
+    def _source_name(self, name: str) -> str:
+        """A path a transaction gave, as the project names that source."""
+        path = PurePosixPath(name.replace("\\", "/"))
+        if not path.parts or path.is_absolute() or any(p in ("..", ".git") or ":" in p for p in path.parts):
+            raise ValueError("Source must be a relative path inside the project")
+        file = self._files({path.as_posix(): 0}).get(path.as_posix())
+        if file is None or file["kind"] != "source":
+            raise ValueError("Source must be a file the language reads as a source")
+        return path.as_posix()
 
     @property
     def sources(self) -> Mapping[str, str]:
@@ -371,16 +435,38 @@ class Project:
             return MappingProxyType(dict(self._sources))
 
     def _analyze(self, sources: dict[str, str]) -> Analysis:
-        if len(sources) > 256 or sum(len(text.encode("utf-8")) for text in sources.values()) > 8 * 1024 * 1024:
-            raise IntersectError("Project exceeds 256 sources or 8 MiB of text")
-        data = self._engine._call("analyze", sources={quote(name, safe="/"): text for name, text in sources.items()},
-                                  descriptor=self._descriptor, archives=self._archives)
-        diagnostics = tuple(Diagnostic(d["severity"].lower(), d["message"],
-            SourceLocation(d.get("resource"), d.get("start"), d.get("end")), d.get("code"), d.get("phase"),
-            d.get("rule"), d.get("feature"), d.get("object"))
-            for d in data["diagnostics"])
-        model = None if data["snapshot"] is None else Model(self._engine, data["snapshot"])
-        return Analysis(diagnostics, model, data["clean"], tuple(data["notes"]))
+        engine = self._engine
+        sizes = {name: len(text.encode("utf-8")) for name, text in sources.items()}
+        if self._descriptor is not None:
+            sizes[".project.json"] = len(self._descriptor.encode("utf-8"))
+        sizes.update((name, len(data)) for name, data in self._archives.items())
+        files = self._files(sizes)
+        request: dict[str, object] = {"revision": 1, "projectNodesOnly": True,
+            "sources": [{"uri": files[name]["uri"], "text": text} for name, text in sources.items()],
+            "archives": [{"uri": files[name]["uri"], "base64": base64.b64encode(data).decode("ascii")}
+                         for name, data in self._archives.items()]}
+        if self._descriptor is not None:
+            request["descriptor"] = self._descriptor
+        texts = {files[name]["uri"]: _Text(text) for name, text in sources.items()}
+        # A host of its own holds the model for as long as Python keeps it.
+        host = engine._call("open")
+        try:
+            data = engine._call("workspace/analyze", host, **request)
+        except BaseException:
+            engine._call("release", host)
+            raise
+        def diagnostic(d):
+            text, explanation = texts.get(d["uri"]), d.get("explanation") or {}
+            location = SourceLocation(_shown(d["uri"]), None, None) if text is None else text.location(d["uri"], d.get("range"))
+            return Diagnostic(d["severity"], d["message"], location, d.get("code"), d.get("phase"),
+                              d.get("rule"), d.get("feature"), explanation.get("message"), explanation.get("hint"))
+        diagnostics = tuple(diagnostic(d) for d in (*data["diagnostics"], *data["archiveProblems"]))
+        if data["clean"]:
+            model = Model(engine, host, texts)
+        else:
+            engine._call("release", host)
+            model = None
+        return Analysis(diagnostics, model, data["clean"], tuple(str(note) for note in data["notes"]))
 
     def analyze(self) -> Analysis:
         with self._lock:
@@ -396,9 +482,8 @@ class Project:
                 raise ValueError("Use save_as for an in-memory project")
             folder = self._folder
             desired = dict(self._baseline)
-            for name in tuple(desired):
-                if Path(name).suffix in (".sysml", ".kerml") and name not in self._sources:
-                    del desired[name]
+            for name in self._read_sources - set(self._sources):
+                del desired[name]
             for name, text in self._sources.items():
                 original = self._baseline.get(name)
                 desired[name] = original if original is not None and original.decode("utf-8-sig") == text else text.encode("utf-8")
@@ -448,6 +533,7 @@ class Project:
             except Exception as error:
                 raise ConflictError(f"Save interrupted; recovery files and journal remain at {stage}: {error}") from error
             self._baseline = desired
+            self._read_sources = set(self._sources)
             # The fresh private staging directory is verified before recursive cleanup.
             if stage.resolve().parent == folder and stage.name.startswith(".intersect-save-"):
                 shutil.rmtree(stage)
@@ -485,12 +571,12 @@ class Transaction:
         self._check()
         if not isinstance(text, str):
             raise TypeError("Source text must be str")
-        self._sources[_relative(path)] = text
+        self._sources[self._project._source_name(path)] = text
         self._analysis = None
 
     def delete_source(self, path: str) -> None:
         self._check()
-        del self._sources[_relative(path)]
+        del self._sources[self._project._source_name(path)]
         self._analysis = None
 
     def validate(self) -> Analysis:

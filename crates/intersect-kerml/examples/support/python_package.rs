@@ -3,13 +3,26 @@ use intersect_kerml::sdk;
 use intersect_model::definitions::pack::LanguagePack;
 use std::path::{Path, PathBuf};
 
+/// What is built beside the generated Python.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Native {
+    /// Nothing: the package has no extension and does not import.
+    None,
+    /// The extension, built by Cargo into the package, which then imports in
+    /// place. The pack tool and the extension share one build context, which
+    /// is what makes the pack this tool wrote load in that extension.
+    Extension,
+    /// A wheel, built by maturin.
+    Wheel,
+}
+
 /// Build in a private sibling directory. The generated package contains its own
 /// pack, so the manifest and runtime resource are published by one rename.
 pub fn stage(
     root: &Path,
     output: &Path,
     bytes: &[u8],
-    wheel: bool,
+    beside: Native,
 ) -> Result<(PathBuf, PathBuf), String> {
     let output = std::path::absolute(output).map_err(|e| e.to_string())?;
     let parent = output.parent().ok_or("Python output needs a parent")?;
@@ -84,22 +97,58 @@ pub fn stage(
             .unwrap_or(native)
             .replace('\\', "/")
     };
-    let quoted = serde_json::to_string(&native).map_err(|e| e.to_string())?;
+    let native_manifest = native;
+    let quoted = serde_json::to_string(&native_manifest).map_err(|e| e.to_string())?;
     let configuration =
         template.replace("\"../crates/intersect-kerml-python/Cargo.toml\"", &quoted);
     std::fs::write(staging.join("pyproject.toml"), configuration).map_err(|e| e.to_string())?;
-    if wheel {
+    let target = root
+        .join("target")
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
+    if beside == Native::Extension {
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+        let status = std::process::Command::new(cargo)
+            .args([
+                "build",
+                "--release",
+                "--locked",
+                "--manifest-path",
+                &native_manifest,
+            ])
+            .arg("--target-dir")
+            .arg(&target)
+            .status()
+            .map_err(|e| format!("Cannot run cargo: {e}"))?;
+        if !status.success() {
+            return Err(format!(
+                "Extension build failed; staged artifacts: {}",
+                staging.display()
+            ));
+        }
+        // Cargo names the library for the platform; Python imports it by the
+        // module's name.
+        let built = target.join("release").join(format!(
+            "{}_native{}",
+            std::env::consts::DLL_PREFIX,
+            std::env::consts::DLL_SUFFIX
+        ));
+        let module = if cfg!(windows) {
+            "_native.pyd"
+        } else {
+            "_native.abi3.so"
+        };
+        std::fs::copy(&built, package.join(module))
+            .map_err(|e| format!("Cannot place {}: {e}", built.display()))?;
+    }
+    if beside == Native::Wheel {
         let mut command = std::process::Command::new("maturin");
         command
             .current_dir(&staging)
             .args(["build", "--release", "--locked", "--out", "wheels"]);
         // Identical engine features/profile and shared locked dependencies let
         // the pack tool and extension reuse the expensive native compilation.
-        command.arg("--target-dir").arg(
-            root.join("target")
-                .canonicalize()
-                .map_err(|e| e.to_string())?,
-        );
+        command.arg("--target-dir").arg(&target);
         // Development builds can select a local upstream core without baking a
         // workspace path into published dependency manifests.
         if let Ok(configuration) = std::env::var("INTERSECT_CARGO_CONFIG") {
