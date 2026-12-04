@@ -85,7 +85,7 @@ fn parameters(text: &str) -> Result<Map<String, Value>, String> {
 }
 
 /// One request to a host, as every client makes it.
-fn ask(host: &mut Host, method: &str, params: Value) -> Result<Value, String> {
+pub(super) fn ask(host: &mut Host, method: &str, params: Value) -> Result<Value, String> {
     host.dispatch(json!({"method": method, "params": params}))
 }
 
@@ -121,7 +121,7 @@ fn call(
     root: Option<&Path>,
     inputs: &[PathBuf],
 ) -> Result<Value, String> {
-    let mut host = open(pack)?;
+    let mut host = open(file_bytes(pack)?, pack)?;
     if !inputs.is_empty() {
         let mut analysis = read(&mut host, &located(inputs, root)?, &[])?.request;
         // The revision the project is analysed at, unless the caller named one.
@@ -168,9 +168,9 @@ fn operations(catalog: &Value, json: bool) -> Result<String, String> {
         .collect())
 }
 
-/// A host with the language of `pack` loaded.
-fn open(pack: &Path) -> Result<Host, String> {
-    let bytes = std::fs::read(pack).map_err(|error| format!("{}: {error}", pack.display()))?;
+/// A host with the language of the pack at `pack`, whose bytes are `bytes`,
+/// loaded.
+fn open(bytes: Vec<u8>, pack: &Path) -> Result<Host, String> {
     let mut host = Host::default();
     let loaded = host
         .load_pack_for_analysis(bytes)
@@ -473,18 +473,56 @@ fn walk(
 /// `intersect check`: analyse the project and print each problem the host
 /// found, in the host's words. True when the host calls the project clean.
 pub(super) fn check(options: &super::Options) -> Result<bool, String> {
-    let report = checked(options)?;
-    print!("{}", report.lines);
-    if !options.json {
-        eprintln!("{}", report.summary);
-    }
-    Ok(report.clean)
+    Ok(analysed(options)?.printed(options.json))
 }
 
-fn checked(options: &super::Options) -> Result<Report, String> {
+/// The revision the command line analyses its one project at.
+pub(super) const REVISION: u64 = 1;
+
+/// A host that has analysed the project the command line named.
+pub(super) struct Analysed {
+    pub host: Host,
+    /// The host's name for each file, and the path the user knows it by.
+    pub shown: BTreeMap<String, String>,
+    /// The SHA-256 of the pack the host was opened over.
+    pub pack_sha256: String,
+    /// The resources the project's model was read from: its own, then the
+    /// files of the archives it uses.
+    pub resources: Vec<String>,
+    report: Report,
+}
+
+impl Analysed {
+    /// Print what the analysis found. True when the project is clean, which
+    /// is when the host will evaluate, run and export it.
+    pub fn printed(&self, json: bool) -> bool {
+        print!("{}", self.report.lines);
+        if !json {
+            eprintln!("{}", self.report.summary);
+        }
+        self.report.clean
+    }
+
+    /// The path a person knows a resource by.
+    pub fn place(&self, uri: &str) -> String {
+        place(uri, &self.shown)
+    }
+
+    /// One request about the analysed project. A refusal names the files as
+    /// the person gave them.
+    pub fn ask(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        params["revision"] = json!(REVISION);
+        ask(&mut self.host, method, params).map_err(|refusal| named(&refusal, &self.shown))
+    }
+}
+
+/// Open a host over the pack and have it analyse the files the command line
+/// named. No files is a project with none, for a question that needs only
+/// the standard library.
+pub(super) fn analysed(options: &super::Options) -> Result<Analysed, String> {
     if !options.library.is_empty() || options.no_cache {
         return Err(
-            "check reads the standard library from the pack and does not prepare it. Build the pack with `intersect pack build ROOT OUT.pack --library`".into(),
+            "the standard library is read from the pack and is not prepared here. Build the pack with `intersect pack build ROOT OUT.pack --library`".into(),
         );
     }
     let clock = std::time::Instant::now();
@@ -493,17 +531,142 @@ fn checked(options: &super::Options) -> Result<Report, String> {
             eprintln!("{phase}: {} ms", clock.elapsed().as_millis());
         }
     };
-    let mut host = open(&options.pack)?;
+    let bytes = file_bytes(&options.pack)?;
+    let pack_sha256 = {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(&bytes))
+    };
+    let mut host = open(bytes, &options.pack)?;
     lap("pack loaded");
-    let listing = located(&options.files, options.workspace_root.as_deref())?;
-    let Project { mut request, shown } = read(&mut host, &listing, &options.project_path)?;
-    request.insert("revision".into(), json!(1));
+    let Project { mut request, shown } = if options.files.is_empty() {
+        Project {
+            request: Map::from_iter([("sources".to_owned(), json!([]))]),
+            shown: BTreeMap::new(),
+        }
+    } else {
+        let listing = located(&options.files, options.workspace_root.as_deref())?;
+        read(&mut host, &listing, &options.project_path)?
+    };
+    request.insert("revision".into(), json!(REVISION));
     request.insert("projectNodesOnly".into(), json!(true));
-    let sources = request["sources"].as_array().map_or(0, Vec::len);
+    let own: Vec<String> = request["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|source| source["uri"].as_str().map(str::to_owned))
+        .collect();
     let analysis = ask(&mut host, "workspace/analyze", Value::Object(request))
         .map_err(|refusal| named(&refusal, &shown))?;
     lap("project analysed");
-    Ok(report(&analysis, &shown, sources, options.json))
+    let report = report(&analysis, &shown, own.len(), options.json);
+    let used = analysis["dependencyUris"].as_array().into_iter().flatten();
+    let resources = own
+        .iter()
+        .cloned()
+        .chain(used.filter_map(|uri| uri.as_str().map(str::to_owned)))
+        .collect();
+    Ok(Analysed {
+        host,
+        shown,
+        pack_sha256,
+        resources,
+        report,
+    })
+}
+
+/// A line and column, each counted from one, for the start of a range the
+/// host gave.
+pub(super) fn line_column(range: &Value) -> Option<(u64, u64)> {
+    let start = &range["start"];
+    Some((
+        start["line"].as_u64()? + 1,
+        start["character"].as_u64()? + 1,
+    ))
+}
+
+/// `intersect info`: what the pack holds, as the host reads it.
+pub(super) fn info(options: &super::Options) -> Result<bool, String> {
+    let described = Host::describe_pack(file_bytes(&options.pack)?)
+        .map_err(|error| format!("{}: {error}", options.pack.display()))?;
+    let rows = |field: &str| described[field].as_array().into_iter().flatten();
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    println!("{}", options.pack.display());
+    for compiler in rows("compiler") {
+        let state = match compiler["state"].as_str() {
+            Some("matches") => "matches this build",
+            Some("differs") => "DIFFERS from this build",
+            _ => "unknown to this build",
+        };
+        println!("  compiler {}: {state}", text(&compiler["component"]));
+    }
+    for part in rows("parts") {
+        println!("  part {}: key {}", text(&part["name"]), text(&part["key"]));
+    }
+    let library = &described["library"];
+    let held = match library["state"].as_str() {
+        Some("snapshot") => format!(
+            "snapshot key {} ({} bytes)",
+            text(&library["key"]),
+            library["bytes"]
+        ),
+        Some("refused") => format!("refused: {}", text(&library["reason"])),
+        _ => "none (build the pack with --library)".into(),
+    };
+    println!("  {}: {held}", text(&library["section"]));
+    Ok(true)
+}
+
+/// `intersect export`: the analysed project as the files the host returns,
+/// written below `--out`.
+pub(super) fn export(options: &super::Options) -> Result<bool, String> {
+    let (Some(format), Some(out)) = (options.format, options.out.as_ref()) else {
+        return Err("export needs --format and --out".into());
+    };
+    let mut project = analysed(options)?;
+    if !project.printed(options.json) {
+        eprintln!("intersect: nothing was exported. Fix the problems first.");
+        return Ok(false);
+    }
+    let mut params = json!({"format": format.name()});
+    if format == super::OutputFormat::Kpar {
+        params["project"] = json!({
+            "name": options.project_name,
+            "version": options.project_version,
+            "created": super::archives::created()?,
+        });
+    }
+    let answer = project.ask("model/export", params)?;
+    for file in answer["files"].as_array().into_iter().flatten() {
+        let name = file["name"]
+            .as_str()
+            .ok_or("the host returned a file without a name")?;
+        // The name is a path below the output folder, and nowhere else.
+        let inside = Path::new(name)
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)));
+        if name.is_empty() || !inside {
+            return Err(format!(
+                "the host named a file outside the output folder: {name}"
+            ));
+        }
+        let bytes = match (file["text"].as_str(), file["base64"].as_str()) {
+            (Some(text), _) => text.as_bytes().to_vec(),
+            (None, Some(encoded)) => {
+                use base64::Engine;
+                base64::engine::general_purpose::STANDARD
+                    .decode(encoded)
+                    .map_err(|error| format!("{name}: {error}"))?
+            }
+            (None, None) => return Err(format!("the host returned {name} without its content")),
+        };
+        let path = out.join(name);
+        let folder = path.parent().unwrap_or(out);
+        std::fs::create_dir_all(folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+        super::write_atomic(&path, &bytes)?;
+        eprintln!("wrote {} ({} bytes)", path.display(), bytes.len());
+    }
+    Ok(true)
 }
 
 /// What `check` prints for one analysis.
@@ -1020,7 +1183,7 @@ mod tests {
                     None => word.to_owned(),
                 });
             }
-            checked(&super::super::options(&words)?)
+            analysed(&super::super::options(&words)?).map(|project| project.report)
         };
 
         // The archive is the project; what it uses comes from the project path,

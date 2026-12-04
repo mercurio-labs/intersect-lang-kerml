@@ -7,7 +7,7 @@ with `host/operations`, which works before a language pack is loaded.
 
 - **Effect:** `Read` leaves the host as it was; `Change` alters its state.
 - **Stability:** a `Stable` request has a parameter schema in the
-  `host/operations` answer. A `Preview` request has none yet and may change.
+  `host/operations` answer. A `Preview` request may have none yet, and may change.
 - **Needs:** `Language` is a loaded pack; `Analysis` is a current
   `workspace/analyze` result. A `views/` request that is passed to the view
   host needs a loaded pack whatever its row says.
@@ -19,12 +19,14 @@ test.
 
 | Request | Effect | Stability | Needs | Feature | Summary |
 | --- | --- | --- | --- | --- | --- |
+| `analysis/run` | Read | Preview | Analysis |  | Runs one analysis case of the current model with the chosen execution profile and returns its solution or trace, or the problem that stopped it. |
 | `components/abortProject` | Change | Preview | Nothing | components | Discards the prepared component project if its token matches. |
 | `components/adoptProject` | Change | Preview | Language | components | Publishes the prepared component project and returns its analysis. |
 | `components/checkUsageSet` | Read | Preview | Language | components | Checks that a project's component usages can be mounted together. |
 | `components/prepareProject` | Change | Preview | Language | components | Prepares a project with an exact set of component usages and returns a token to adopt it. |
 | `components/prepareUsage` | Change | Preview | Language | components | Checks one downloaded component archive and holds it for a later project. |
-| `evaluation/evaluate` | Read | Stable | Analysis |  | Evaluates one expression of the current model and returns its values or the reason it has none. |
+| `evaluation/evaluate` | Read | Stable | Analysis |  | Evaluates one expression of the current model, or with a source file's address every expression in it, and returns the values or the reason there are none. |
+| `evaluation/expression` | Read | Preview | Analysis |  | Reads typed expression text beside the current model and evaluates it, or returns the problems the text has. |
 | `evaluation/sites` | Read | Stable | Analysis |  | Lists the expressions in one source file that can be evaluated, or with a position the ones at it. |
 | `execution/compose` | Read | Preview | Analysis |  | Describes how the parts of a named definition run together. |
 | `execution/key` | Read | Preview | Analysis |  | Returns the durable keys of a named element and of the features asked for. |
@@ -36,6 +38,7 @@ test.
 | `initialize` | Read | Preview | Nothing |  | Returns the protocol version, the language identity and the editor capabilities. |
 | `intersect/inspect` | Read | Stable | Analysis |  | Returns an element's class, stored values and source range. |
 | `intersect/source` | Read | Stable | Language |  | Returns the text of a project, dependency or library source. |
+| `model/export` | Read | Preview | Analysis |  | Returns the current model's own and dependency sources as model JSON or as one project archive. |
 | `shutdown` | Change | Preview | Nothing |  | Unloads the language pack and clears the documents, sources and current analysis. |
 | `textDocument/completion` | Read | Preview | Nothing |  | Proposes completions at a position in an open document. |
 | `textDocument/definition` | Read | Stable | Analysis |  | Returns where the name at a position is declared. |

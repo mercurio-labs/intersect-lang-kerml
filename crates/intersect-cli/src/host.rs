@@ -4,13 +4,12 @@
 use intersect_kerml::{
     frozen_load::{LoadDiagnostic, LoadPhase, prediction_memo_mode_from_env},
     language_pack::{
-        self, KERML_SOURCE, LIBRARY_SECTION, LibraryOptions, LibraryOrigin, SYSML_SOURCE,
-        pack_library_payload, prepare_library, with_library_part,
+        self, KERML_SOURCE, LibraryOptions, LibraryOrigin, SYSML_SOURCE, pack_library_payload,
+        prepare_library, with_library_part,
     },
     native_pilot::NativePilotSession,
-    sysml_host::{self, ExportFormat, SysmlBindings, phase_name, with_sysml_host},
+    sysml_host::{self, ExportFormat, SysmlBindings, line_column, phase_name, with_sysml_host},
 };
-use intersect_kerml_eval::{EvalMode, SourceMap, eval_source};
 use intersect_model::{
     core::frozen::{Model, SnapshotTrust},
     definitions::{
@@ -56,17 +55,21 @@ const USAGE: &str = "usage:
   intersect verify --pack PACK --root QNAME [--report REPORT.json|.xml] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
   intersect rerun --pack PACK --recorded TRACE.json [--tolerance RELATIVE] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
 FILE is a .kerml or .sysml file or a project archive (.kpar).
+check, info, eval, analyze and export to json or kpar ask the language host, which reads
+the standard library from the pack (build it with `intersect pack build ... --library`).
 options:
-  --library DIR|KPAR  standard library sources (when the pack has no usable snapshot): a
-                      folder, or the library archives (repeat --library for each)
   --workspace-root DIR  name loose files as an editor that opened DIR does
                       (file:///workspace/PATH), so element keys match its diagrams
   --project-path DIR  folder of .kpar files that archive inputs' usage resolves against
                       (repeatable)
+  --json              diagnostics and results as JSON lines on stdout
+  --timing            phase times on stderr
+options of export --format xmi, bind, compose, run, verify and rerun, which load the model
+themselves:
+  --library DIR|KPAR  standard library sources (when the pack has no usable snapshot): a
+                      folder, or the library archives (repeat --library for each)
   --read-only         never write the library snapshot into the pack
-  --no-library-cache  parse the library even when the pack holds a snapshot
-  --json              diagnostics and analysis results as JSON lines on stdout
-  --timing            phase times on stderr";
+  --no-library-cache  parse the library even when the pack holds a snapshot";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Command {
@@ -96,7 +99,8 @@ struct Options {
     expression: Option<String>,
     all: bool,
     target: Option<String>,
-    mode: EvalMode,
+    /// The evaluation mode, in the host's word for it.
+    mode: &'static str,
     gated: bool,
     trace: bool,
     explain: bool,
@@ -135,7 +139,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         expression: None,
         all: false,
         target: None,
-        mode: EvalMode::Extended,
+        mode: "extended",
         gated: false,
         trace: false,
         explain: false,
@@ -187,8 +191,8 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--target" => options.target = Some(value("--target")?),
             "--mode" => {
                 options.mode = match value("--mode")?.as_str() {
-                    "model-level" => EvalMode::ModelLevel,
-                    "extended" => EvalMode::Extended,
+                    "model-level" => "model-level",
+                    "extended" => "extended",
                     other => {
                         return Err(format!(
                             "unknown evaluation mode '{other}' (model-level or extended)"
@@ -208,8 +212,8 @@ fn options(args: &[String]) -> Result<Options, String> {
             "--out" | "-o" => options.out = Some(value("--out")?.into()),
             "--format" => {
                 options.format = Some(match value("--format")?.as_str() {
-                    "json" => OutputFormat::Model(ExportFormat::Json),
-                    "xmi" => OutputFormat::Model(ExportFormat::Xmi),
+                    "json" => OutputFormat::Json,
+                    "xmi" => OutputFormat::Xmi,
                     "kpar" => OutputFormat::Kpar,
                     other => {
                         return Err(format!("unknown format '{other}' (json, xmi or kpar)"));
@@ -240,8 +244,6 @@ fn options(args: &[String]) -> Result<Options, String> {
         if options.format.is_some() || options.out.is_some() {
             return Err("eval does not take --format or --out".into());
         }
-        // Validate imports before reading any files or pack.
-        eval_source(options.target.as_deref(), "", 0).map_err(|e| e.to_string())?;
     }
     if let Some(analysis) = &options.analysis {
         analysis.validate()?;
@@ -298,23 +300,23 @@ impl InvocationObserver for Observer {
     }
 }
 
-/// What `export` writes: a model format of `sysml_host::export`, or a
-/// project archive.
+/// What `export` writes: the model as JSON or XMI, or a project archive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OutputFormat {
-    Model(ExportFormat),
+    Json,
+    Xmi,
     Kpar,
 }
 
-/// Where a user file comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Origin {
-    /// A `.kerml`/`.sysml` file given on the command line.
-    Loose,
-    /// A file of a `.kpar` given on the command line.
-    Root,
-    /// A file of an archive a `.kpar` input uses (its `usage`).
-    Dependency,
+impl OutputFormat {
+    /// The host's word for the format.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Xmi => "xmi",
+            Self::Kpar => "kpar",
+        }
+    }
 }
 
 /// One user file: its path as given (`archive.kpar!/entry` for an archive
@@ -323,10 +325,6 @@ enum Origin {
 struct UserFile {
     path: PathBuf,
     source: Source,
-    source_map: Option<SourceMap>,
-    origin: Origin,
-    /// The entry path inside its archive.
-    entry: Option<String>,
 }
 
 fn resource_uri(path: &Path) -> String {
@@ -393,9 +391,6 @@ fn read_user_files(paths: &[PathBuf]) -> Result<Vec<UserFile>, String> {
             Ok(UserFile {
                 path: path.clone(),
                 source: Source { uri, text },
-                source_map: None,
-                origin: Origin::Loose,
-                entry: None,
             })
         })
         .collect()
@@ -484,10 +479,18 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         return client::run(client::request(word, &args[1..])?);
     }
     let options = options(args)?;
-    if options.command == Command::Check {
-        return client::check(&options);
+    // These ask the language host too. Only the commands that run a model,
+    // and the XMI export, still load it here.
+    match options.command {
+        Command::Check => return client::check(&options),
+        Command::Info => return client::info(&options),
+        Command::Export if options.format != Some(OutputFormat::Xmi) => {
+            return client::export(&options);
+        }
+        Command::Eval => return evaluation::run(&options),
+        Command::Analyze => return analysis::run(&options),
+        Command::Export | Command::Bind => {}
     }
-    let analysis = options.analysis.as_ref().map(analysis::load).transpose()?;
     let binding = options
         .binding
         .as_ref()
@@ -502,9 +505,6 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     let pack = LanguagePack::read(bytes)
         .map_err(|error| format!("{}: {error}", options.pack.display()))?;
     timer.lap("read pack");
-    if options.command == Command::Info {
-        return info(&options, &pack);
-    }
     let (inputs, loose): (Vec<PathBuf>, Vec<PathBuf>) = options
         .files
         .iter()
@@ -528,17 +528,6 @@ pub fn run(args: &[String]) -> Result<bool, String> {
                 file.source.uri
             ));
         }
-    }
-    if let Some(expression) = &options.expression {
-        let (source, source_map) =
-            eval_source(options.target.as_deref(), expression, 0).map_err(|e| e.to_string())?;
-        user.push(UserFile {
-            path: "<expression>".into(),
-            source,
-            source_map: Some(source_map),
-            origin: Origin::Loose,
-            entry: None,
-        });
     }
     let library = match options.library.as_slice() {
         [] => None,
@@ -628,25 +617,6 @@ pub fn run(args: &[String]) -> Result<bool, String> {
             &problems,
         ) && load.resolved == load.references
             && load.model.is_some();
-        if options.command == Command::Eval && clean {
-            let model = load
-                .model
-                .as_ref()
-                .ok_or("evaluation load produced no model")?;
-            evaluation::run(&options, &user, model)?;
-            timer.lap("evaluate");
-        }
-        if let Some(analysis) = &analysis
-            && clean
-        {
-            let model = load
-                .model
-                .as_ref()
-                .ok_or("analysis load produced no model")?;
-            let solved = analysis.run(model, &user, pack.bytes(), &prepared.key, options.json)?;
-            timer.lap("analyze");
-            return Ok(solved);
-        }
         if let Some(binding) = &binding
             && clean
         {
@@ -659,26 +629,34 @@ pub fn run(args: &[String]) -> Result<bool, String> {
             return Ok(ran);
         }
         if options.command == Command::Export {
-            let (Some(model), Some(format), Some(out)) =
-                (load.model.as_ref(), options.format, options.out.as_ref())
-            else {
+            let (Some(model), Some(out)) = (load.model.as_ref(), options.out.as_ref()) else {
                 return Err("nothing to export: the files did not load".into());
             };
-            match format {
-                OutputFormat::Model(format) => export(model, &user, format, out)?,
-                OutputFormat::Kpar => {
-                    let project = archives::ProjectName {
-                        name: options.project_name.as_deref().unwrap_or_default(),
-                        version: options.project_version.as_deref().unwrap_or_default(),
-                    };
-                    let path = archives::export_kpar(model, &user, &archives, project, out)?;
-                    eprintln!("wrote {}", path.display());
-                }
-            }
+            export_xmi(model, &user, out)?;
             timer.lap("export");
         }
         Ok(clean)
     })
+}
+
+/// One XMI document a file, named by the file with `.xmi` added.
+///
+/// This is the one export the language host does not answer. An XMI document
+/// names a library document by a reference relative to its own name, which
+/// works for the names this loader gives files (their paths below the current
+/// folder) and not for the host's.
+fn export_xmi(model: &Model, user: &[UserFile], out: &Path) -> Result<(), String> {
+    let selected: Vec<String> = user.iter().map(|file| file.source.uri.clone()).collect();
+    let resources = sysml_host::export(model, &selected, ExportFormat::Xmi)?;
+    std::fs::create_dir_all(out).map_err(|error| format!("{}: {error}", out.display()))?;
+    for resource in resources {
+        let uri = resource.uri.replace("%20", " ");
+        let file = uri.rsplit('/').next().unwrap_or(&uri);
+        let path = out.join(format!("{file}.xmi"));
+        write_atomic(&path, &resource.bytes)?;
+        eprintln!("wrote {} ({} bytes)", path.display(), resource.bytes.len());
+    }
+    Ok(())
 }
 
 /// Print the diagnostics; true when none is an error (warnings and
@@ -731,17 +709,7 @@ fn report(
         .collect();
     for diagnostic in diagnostics.iter().copied() {
         let located = locate(user, model, diagnostic);
-        let mut message = readable(diagnostic).to_owned();
-        if diagnostic.phase == LoadPhase::Link
-            && message.contains("no element named")
-            && in_expression_wrapper(user, model, diagnostic)
-        {
-            // Plan decision E9 (default): the --expr wrapper adds no library
-            // imports, so library members need their qualified names.
-            message.push_str(
-                "; library names are not imported into --expr: qualify them (for example ControlFunctions::collect or SequenceFunctions::size)",
-            );
-        }
+        let message = readable(diagnostic);
         if options.json {
             let mut value = serde_json::json!({
                 "severity": diagnostic.severity,
@@ -809,25 +777,6 @@ fn readable(diagnostic: &LoadDiagnostic) -> &str {
         .unwrap_or(&diagnostic.message)
 }
 
-/// Whether a diagnostic belongs to the generated `--expr` wrapper resource.
-fn in_expression_wrapper(
-    user: &[UserFile],
-    model: Option<&Model>,
-    diagnostic: &LoadDiagnostic,
-) -> bool {
-    let resource = match &diagnostic.resource {
-        Some(resource) => Some(resource.clone()),
-        None => model
-            .zip(diagnostic.object.as_deref())
-            .and_then(|(model, object)| model.lookup(object))
-            .map(|object| object.resource().to_owned()),
-    };
-    resource.is_some_and(|resource| {
-        user.iter()
-            .any(|file| file.source_map.is_some() && file.source.uri == resource)
-    })
-}
-
 /// File, line and column of a diagnostic: its own offsets for a parse
 /// diagnostic, else the span of the element it names.
 fn locate(
@@ -844,62 +793,8 @@ fn locate(
         _ => return None,
     };
     let file = user.iter().find(|file| file.source.uri == resource)?;
-    let (line, column) = evaluation::source_position(file, start);
+    let (line, column) = line_column(&file.source.text, start);
     Some((file.path.display().to_string(), line, column))
-}
-
-fn export(
-    model: &Model,
-    user: &[UserFile],
-    format: ExportFormat,
-    out: &Path,
-) -> Result<(), String> {
-    let selected: Vec<String> = user.iter().map(|file| file.source.uri.clone()).collect();
-    let resources = sysml_host::export(model, &selected, format)?;
-    std::fs::create_dir_all(out).map_err(|error| format!("{}: {error}", out.display()))?;
-    for resource in resources {
-        // XMI documents are named by their resource URI: keep the file name
-        // and replace the extension.
-        let name = match format {
-            ExportFormat::Json => resource.uri.clone(),
-            ExportFormat::Xmi => {
-                let uri = resource.uri.replace("%20", " ");
-                let file = uri.rsplit('/').next().unwrap_or(&uri);
-                format!("{file}.xmi")
-            }
-        };
-        let path = out.join(&name);
-        write_atomic(&path, &resource.bytes)?;
-        eprintln!("wrote {} ({} bytes)", path.display(), resource.bytes.len());
-    }
-    Ok(())
-}
-
-fn info(options: &Options, pack: &LanguagePack) -> Result<bool, String> {
-    let manifest = pack.manifest();
-    println!("{}", options.pack.display());
-    let expected = language_pack::expected_compiler();
-    for (component, identity) in &manifest.compiler {
-        let state = match expected.get(component) {
-            Some(current) if current == identity => "matches this build",
-            Some(_) => "DIFFERS from this build",
-            None => "unknown to this build",
-        };
-        println!("  compiler {component}: {state}");
-    }
-    for part in &manifest.parts {
-        println!("  part {}: key {}", part.name, part.input_digest);
-    }
-    match pack_library_payload(pack) {
-        Some(Ok(payload)) => println!(
-            "  {LIBRARY_SECTION}: snapshot key {} ({} bytes)",
-            language_pack::payload_key(payload)?,
-            payload.len()
-        ),
-        Some(Err(error)) => println!("  {LIBRARY_SECTION}: refused: {error}"),
-        None => println!("  {LIBRARY_SECTION}: none (the first check prepares it)"),
-    }
-    Ok(true)
 }
 
 #[cfg(test)]
@@ -970,14 +865,14 @@ mod tests {
         assert!(parsed.command == Command::Eval);
         assert_eq!(parsed.expression.as_deref(), Some("1 + 2"));
         assert_eq!(parsed.target.as_deref(), Some("P::'a b'"));
-        assert_eq!(parsed.mode, EvalMode::Extended);
+        assert_eq!(parsed.mode, "extended");
         assert!(parsed.json && parsed.trace && parsed.explain && parsed.gated);
         let parsed = options(&args("eval --pack p.pack --all a.sysml b.kerml"))?;
         assert!(parsed.all);
         assert_eq!(parsed.files.len(), 2);
-        assert_eq!(parsed.mode, EvalMode::Extended);
+        assert_eq!(parsed.mode, "extended");
         let parsed = options(&args("eval --pack p.pack --all --mode model-level a.sysml"))?;
-        assert_eq!(parsed.mode, EvalMode::ModelLevel);
+        assert_eq!(parsed.mode, "model-level");
         Ok(())
     }
 
@@ -991,7 +886,6 @@ mod tests {
             "eval --pack p.pack --expr",
             "eval --pack p.pack --expr 1 --expr 2",
             "eval --pack p.pack --expr 1 --mode bad",
-            "eval --pack p.pack --expr 1 --target a;b",
             "eval --pack p.pack --expr 1 --out out",
             "check --pack p.pack --trace a.sysml",
             "info --pack p.pack --mode model-level",
@@ -1001,28 +895,10 @@ mod tests {
     }
 
     #[test]
-    fn expression_diagnostics_map_first_multibyte_and_eof_positions() -> Result<(), String> {
-        let (source, map) = eval_source(Some("P"), "'Ã©'\n+", 0).map_err(|e| e.to_string())?;
-        let prefix = map.prefix_bytes;
-        let end = prefix + map.expression_len;
-        let file = UserFile {
-            path: "<expression>".into(),
-            source,
-            source_map: Some(map),
-            origin: Origin::Loose,
-            entry: None,
-        };
-        assert_eq!(evaluation::source_position(&file, prefix), (1, 1));
-        assert_eq!(evaluation::source_position(&file, end - 1), (2, 1));
-        assert_eq!(evaluation::source_position(&file, end), (2, 2));
-        Ok(())
-    }
-
-    #[test]
     #[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
     fn eval_expression_against_library_pack() -> Result<(), String> {
-        let Some(pack) = std::env::var_os("INTERSECT_EVAL_PACK") else {
-            eprintln!("SKIPPED: INTERSECT_EVAL_PACK is unset");
+        let Some(pack) = std::env::var_os("INTERSECT_IDE_TEST_PACK") else {
+            eprintln!("SKIPPED: INTERSECT_IDE_TEST_PACK is unset");
             return Ok(());
         };
         assert!(run(&[
@@ -1037,11 +913,90 @@ mod tests {
         Ok(())
     }
 
+    /// `export` writes the files the host names below `--out`, and nothing
+    /// when the model has a problem. XMI is still written by this loader.
+    #[test]
+    #[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+    fn export_writes_the_files_the_host_names() -> Result<(), String> {
+        let Some(pack) = std::env::var_os("INTERSECT_IDE_TEST_PACK") else {
+            eprintln!("SKIPPED: INTERSECT_IDE_TEST_PACK is unset");
+            return Ok(());
+        };
+        let dir = std::env::temp_dir().join(format!("intersect-export-{}", std::process::id()));
+        let model = dir.join("model");
+        std::fs::create_dir_all(&model).map_err(|e| e.to_string())?;
+        let file = model.join("parts.sysml");
+        std::fs::write(&file, "package P { part def A; part a : A; }")
+            .map_err(|e| e.to_string())?;
+        let export = |format: &str, out: &str, file: &Path| {
+            let mut arguments: Vec<String> = ["export", "--pack"].map(String::from).into();
+            arguments.push(pack.to_string_lossy().into_owned());
+            arguments.extend(["--read-only", "--format", format, "--out"].map(String::from));
+            arguments.push(dir.join(out).to_string_lossy().into_owned());
+            if format == "kpar" {
+                arguments.extend(
+                    ["--project-name", "Parts List", "--project-version", "1.0.0"]
+                        .map(String::from),
+                );
+            }
+            arguments.push(file.to_string_lossy().into_owned());
+            run(&arguments)
+        };
+        assert!(export("json", "json", &file)?);
+        let json =
+            std::fs::read_to_string(dir.join("json/model.json")).map_err(|e| e.to_string())?;
+        assert!(json.contains("file:///workspace/parts.sysml"), "{json}");
+        assert!(export("kpar", "kpar", &file)?);
+        let archive = std::fs::read(dir.join("kpar/Parts-List.kpar")).map_err(|e| e.to_string())?;
+        assert!(archive.starts_with(b"PK"));
+        assert!(export("xmi", "xmi", &file)?);
+        assert!(dir.join("xmi/parts.sysml.xmi").is_file());
+        // A model with a problem is reported and not exported.
+        let broken = model.join("broken.sysml");
+        std::fs::write(&broken, "package B { part b : Missing; }").map_err(|e| e.to_string())?;
+        assert!(!export("json", "broken", &broken)?);
+        assert!(!dir.join("broken").exists());
+        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// `analyze` reads the profile table, and the host runs the case.
+    #[test]
+    #[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
+    fn analyze_runs_a_case_through_the_host() -> Result<(), String> {
+        let Some(pack) = std::env::var_os("INTERSECT_IDE_TEST_PACK") else {
+            eprintln!("SKIPPED: INTERSECT_IDE_TEST_PACK is unset");
+            return Ok(());
+        };
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/examples/sysml-execution-profile");
+        let analyze = |extra: &[&str]| {
+            let mut arguments: Vec<String> = ["analyze", "--pack"].map(String::from).into();
+            arguments.push(pack.to_string_lossy().into_owned());
+            arguments.push("--execution-profile".into());
+            arguments.push(fixture.join("language.toml").to_string_lossy().into_owned());
+            arguments.extend(["--case", "CisternAnalysis::sizeInlet", "--json"].map(String::from));
+            arguments.extend(extra.iter().map(|word| (*word).to_owned()));
+            arguments.push(fixture.join("cistern.sysml").to_string_lossy().into_owned());
+            run(&arguments)
+        };
+        let inputs = fixture
+            .join("four-seconds.json")
+            .to_string_lossy()
+            .into_owned();
+        assert!(analyze(&["--inputs", &inputs])?);
+        // A case with no value for an input is a problem, not a failure.
+        assert!(!analyze(&[])?);
+        // A profile the table does not hold is a failure.
+        assert!(analyze(&["--profile", "nobody"]).is_err_and(|e| e.contains("nobody")));
+        Ok(())
+    }
+
     #[test]
     #[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
     fn eval_all_reports_every_site_when_one_fails() -> Result<(), String> {
-        let Some(pack) = std::env::var_os("INTERSECT_EVAL_PACK") else {
-            eprintln!("SKIPPED: INTERSECT_EVAL_PACK is unset");
+        let Some(pack) = std::env::var_os("INTERSECT_IDE_TEST_PACK") else {
+            eprintln!("SKIPPED: INTERSECT_IDE_TEST_PACK is unset");
             return Ok(());
         };
         let dir = std::env::temp_dir().join(format!("intersect-eval-all-{}", std::process::id()));
@@ -1077,7 +1032,7 @@ mod tests {
         assert!(options(&args("export --pack p.pack a.sysml")).is_err());
         assert!(options(&args("export --pack p.pack --format yaml --out o a.sysml")).is_err());
         let parsed = options(&args("export --pack p.pack --format xmi --out o a.sysml"));
-        assert!(parsed.is_ok_and(|o| o.format == Some(OutputFormat::Model(ExportFormat::Xmi))));
+        assert!(parsed.is_ok_and(|o| o.format == Some(OutputFormat::Xmi)));
         assert!(options(&args("export --pack p.pack --format kpar --out o a.kpar")).is_err());
         let parsed = options(&args(
             "export --pack p.pack --format kpar --out o --project-name P --project-version 1.0.0 a.kpar",

@@ -28,6 +28,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
 };
+mod analysis;
 pub mod catalog;
 mod completion;
 #[cfg(feature = "components")]
@@ -36,6 +37,7 @@ mod editing;
 mod evaluation;
 mod execution;
 mod explain;
+mod export;
 mod narrowing;
 mod navigation;
 pub mod project_files;
@@ -101,6 +103,8 @@ struct Loaded {
     /// The same names as completion candidates, worked out on first use.
     library_known: std::cell::OnceCell<Vec<narrowing::Known>>,
     identity: String,
+    /// The key of the prepared library the pack holds.
+    library_key: String,
     /// The pack's saved view functions, until the view host takes them.
     saved_view_functions: std::cell::Cell<Option<view_functions::Offered>>,
     #[cfg(feature = "components")]
@@ -191,6 +195,42 @@ impl Host {
                 )
                 .collect(),
         ))
+    }
+
+    /// What pack `bytes` holds, without loading it: whether each component
+    /// of the compiler that built it is this build's, its parts, and the
+    /// prepared standard library.
+    pub fn describe_pack(bytes: Vec<u8>) -> Result<Value, String> {
+        let pack = LanguagePack::read(bytes).map_err(|e| e.to_string())?;
+        let manifest = pack.manifest();
+        let expected = language_pack::expected_compiler();
+        let compiler: Vec<Value> = manifest
+            .compiler
+            .iter()
+            .map(|(component, identity)| {
+                let state = match expected.get(component) {
+                    Some(current) if current == identity => "matches",
+                    Some(_) => "differs",
+                    None => "unknown",
+                };
+                json!({"component": component, "state": state})
+            })
+            .collect();
+        let parts: Vec<Value> = manifest
+            .parts
+            .iter()
+            .map(|part| json!({"name": part.name, "key": part.input_digest}))
+            .collect();
+        let section = language_pack::LIBRARY_SECTION;
+        let library = match language_pack::pack_library_payload(&pack) {
+            Some(Ok(payload)) => json!({"section": section, "state": "snapshot",
+                "key": language_pack::payload_key(payload)?, "bytes": payload.len()}),
+            Some(Err(reason)) => {
+                json!({"section": section, "state": "refused", "reason": reason.to_string()})
+            }
+            None => json!({"section": section, "state": "none"}),
+        };
+        Ok(json!({"compiler": compiler, "parts": parts, "library": library}))
     }
 
     /// `load_pack` with the SHA-256 (lowercase hex) of sections, by name, that
@@ -291,8 +331,11 @@ impl Host {
         // reading. What it computes waits for a reading that is clean.
         if matches!(
             method,
-            Method::EvaluationSites
+            Method::AnalysisRun
+                | Method::EvaluationSites
                 | Method::EvaluationEvaluate
+                | Method::EvaluationExpression
+                | Method::ModelExport
                 | Method::ExecutionSites
                 | Method::ExecutionLower
                 | Method::ExecutionKey
@@ -304,7 +347,8 @@ impl Host {
             .is_some_and(|views| views.answers_from_earlier().is_some())
         {
             return Err(
-                "The text has a problem. Fix it before evaluating or running the model.".into(),
+                "The text has a problem. Fix it before evaluating, running or exporting the model."
+                    .into(),
             );
         }
         match method {
@@ -338,6 +382,9 @@ impl Host {
             Method::TextDocumentDefinition => self.definition(params),
             Method::EvaluationSites => self.evaluation_sites(params),
             Method::EvaluationEvaluate => self.evaluate_site(params),
+            Method::EvaluationExpression => self.evaluate_text(params),
+            Method::AnalysisRun => self.run_analysis(params),
+            Method::ModelExport => self.export(params),
             Method::ExecutionSites => self.execution_sites(params),
             Method::ExecutionLower => self.execution_lower(params),
             Method::ExecutionKey => self.execution_key(params),
@@ -822,6 +869,7 @@ impl Loaded {
             library_homes: Default::default(),
             library_known: Default::default(),
             identity,
+            library_key: prepared.1,
             saved_view_functions: std::cell::Cell::new(saved_view_functions),
             #[cfg(feature = "components")]
             library_info,

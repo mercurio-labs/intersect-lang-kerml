@@ -61,10 +61,58 @@ const WORKSPACE_SYMBOL: &str = object!(
     revision!(),
     r#""query": {"type": "string"}"#
 );
+// How an evaluation is asked for. Left out, each has the value shown.
+macro_rules! evaluation_settings {
+    () => {
+        r#""mode": {"enum": ["model-level", "extended"], "default": "model-level"},
+    "budget": {"enum": ["interactive", "full"], "default": "interactive"},
+    "target": {"type": "string"},
+    "gated": {"type": "boolean", "default": false},
+    "trace": {"type": "boolean", "default": false}"#
+    };
+}
 const EVALUATION_EVALUATE: &str = object!(
-    r#"["revision", "expressionId"]"#,
+    r#"["revision"]"#,
     revision!(),
-    r#""expressionId": {"type": "string"}"#
+    r#""expressionId": {"type": "string"}"#,
+    r#""uri": {"type": "string"}"#,
+    evaluation_settings!()
+);
+const EVALUATION_EXPRESSION: &str = object!(
+    r#"["revision", "text"]"#,
+    revision!(),
+    r#""text": {"type": "string", "maxLength": 65536}"#,
+    evaluation_settings!()
+);
+const MODEL_EXPORT: &str = object!(
+    r#"["revision", "format"]"#,
+    revision!(),
+    r#""format": {"enum": ["json", "kpar"]}"#,
+    r#""project": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "created": {"type": "string", "format": "date-time"}
+      },
+      "required": ["name", "version", "created"]
+    }"#
+);
+const ANALYSIS_RUN: &str = object!(
+    r#"["revision", "execution", "case"]"#,
+    revision!(),
+    r#""execution": {
+      "type": "object",
+      "properties": {
+        "default": {"type": "string"},
+        "profiles": {"type": "object", "additionalProperties": {"type": "object"}}
+      },
+      "required": ["profiles"]
+    }"#,
+    r#""profile": {"type": "string"}"#,
+    r#""case": {"type": "string"}"#,
+    r#""inputs": {"type": "array", "items": {"type": "object"}}"#,
+    r#""events": {"type": "array", "items": {"type": "object"}}"#
 );
 const INTERSECT_INSPECT: &str = object!(r#"["id"]"#, r#""id": {"type": "string"}"#);
 const INTERSECT_SOURCE: &str = object!(r#"["uri"]"#, r#""uri": {"type": "string"}"#);
@@ -130,6 +178,9 @@ macro_rules! sysml_requests {
 }
 
 sysml_requests! {
+    AnalysisRun, "analysis/run", Read, Preview, Analysis, None,
+        "Runs one analysis case of the current model with the chosen execution profile and returns its solution or trace, or the problem that stopped it.",
+        Some(ANALYSIS_RUN);
     ComponentsAbortProject, "components/abortProject", Change, Preview, Nothing, COMPONENTS,
         "Discards the prepared component project if its token matches.", None;
     ComponentsAdoptProject, "components/adoptProject", Change, Preview, Language, COMPONENTS,
@@ -141,8 +192,11 @@ sysml_requests! {
     ComponentsPrepareUsage, "components/prepareUsage", Change, Preview, Language, COMPONENTS,
         "Checks one downloaded component archive and holds it for a later project.", None;
     EvaluationEvaluate, "evaluation/evaluate", Read, Stable, Analysis, None,
-        "Evaluates one expression of the current model and returns its values or the reason it has none.",
+        "Evaluates one expression of the current model, or with a source file's address every expression in it, and returns the values or the reason there are none.",
         Some(EVALUATION_EVALUATE);
+    EvaluationExpression, "evaluation/expression", Read, Preview, Analysis, None,
+        "Reads typed expression text beside the current model and evaluates it, or returns the problems the text has.",
+        Some(EVALUATION_EXPRESSION);
     EvaluationSites, "evaluation/sites", Read, Stable, Analysis, None,
         "Lists the expressions in one source file that can be evaluated, or with a position the ones at it.",
         Some(EVALUATION_SITES);
@@ -167,6 +221,9 @@ sysml_requests! {
         "Returns an element's class, stored values and source range.", Some(INTERSECT_INSPECT);
     IntersectSource, "intersect/source", Read, Stable, Language, None,
         "Returns the text of a project, dependency or library source.", Some(INTERSECT_SOURCE);
+    ModelExport, "model/export", Read, Preview, Analysis, None,
+        "Returns the current model's own and dependency sources as model JSON or as one project archive.",
+        Some(MODEL_EXPORT);
     Shutdown, "shutdown", Change, Preview, Nothing, None,
         "Unloads the language pack and clears the documents, sources and current analysis.", None;
     TextDocumentCompletion, "textDocument/completion", Read, Preview, Nothing, None,

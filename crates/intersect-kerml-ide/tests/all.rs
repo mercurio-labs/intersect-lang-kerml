@@ -1,4 +1,5 @@
 mod catalog;
+mod commands;
 mod completion;
 mod diagnostics;
 mod editors;

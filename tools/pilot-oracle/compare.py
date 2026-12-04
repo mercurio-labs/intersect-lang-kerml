@@ -137,11 +137,22 @@ def pilot_objects(path):
     return data, objects, roots
 
 
+WORKSPACE = "file:///workspace/"
+
+
+def resource_name(uri):
+    """A native resource as the Pilot names it. The language host names a
+    project file by its path below the project folder, after this prefix; the
+    Pilot by that path alone. Run `intersect` with `--workspace-root ROOT`,
+    the root the Pilot export was given, so that the paths are the same."""
+    return unquote(uri.removeprefix(WORKSPACE))
+
+
 def frozen_objects(path):
     with open(path, encoding="utf-8") as stream:
         data = json.load(stream)
     objects = {e["id"]: e for e in data["elements"]}
-    roots = {unquote(uri): list(record.get("roots", [])) for uri, record in data["resources"].items()}
+    roots = {resource_name(uri): list(record.get("roots", [])) for uri, record in data["resources"].items()}
     return objects, roots
 
 
@@ -323,7 +334,7 @@ def compare(pilot_path, frozen_path, deviations_path=None, *, include_pairs=Fals
             counts(resource)["unpaired_pilot"] += 1
             note("unpaired pilot object", str(pkey))
     for fid, obj in frozen.items():
-        resource = unquote(obj.get("resource", fid.split("#")[0]))
+        resource = resource_name(obj.get("resource", fid.split("#")[0]))
         counts(resource)["frozen_objects"] += 1
         if fid not in reverse:
             cls, feature = None, None

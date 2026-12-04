@@ -123,7 +123,8 @@ pub fn standard_library_iri(resource_uri: &str) -> Option<String> {
     ))
 }
 
-fn percent_decode(text: &str) -> String {
+/// `text` with each `%XX` turned back into its byte.
+pub fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;

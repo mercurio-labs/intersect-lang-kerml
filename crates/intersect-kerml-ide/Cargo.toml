@@ -13,6 +13,8 @@ intersect-view-host.workspace = true
 intersect-kerml.workspace = true
 intersect-kerml-eval = { path = "../intersect-kerml-eval" }
 intersect-kpar.workspace = true
+# The rule for an engine identifier, shared with every run catalog.
+intersect-run-catalog.workspace = true
 intersect-model = { workspace = true, features = ["xmi"] }
 intersect-text.workspace = true
 serde.workspace = true
