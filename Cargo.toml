@@ -1,6 +1,6 @@
 [workspace]
 exclude = ["crates/intersect-kerml-python"]
-members = ["crates/intersect-kerml-ide", "crates/intersect-kerml", "crates/intersect-kerml-eval", "crates/intersect-kerml-web", "crates/intersect-cli", "crates/intersect-kerml-pack", "crates/intersect-kpar", "crates/intersect-kpar-host"]
+members = ["crates/intersect-kerml-ide", "crates/intersect-kerml", "crates/intersect-kerml-eval", "crates/intersect-kerml-web", "crates/intersect-cli", "crates/intersect-kerml-run", "crates/intersect-kerml-pack", "crates/intersect-kpar", "crates/intersect-kpar-host"]
 resolver = "3"
 
 [workspace.package]

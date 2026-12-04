@@ -33,14 +33,15 @@ a small binary of its own that calls `intersect_kerml_pack::main`.
 
 ## 2. The standard library
 
-`check`, `info`, `eval`, `analyze` and `export` to JSON or to an archive ask
-the language host. It reads the standard library from the pack and never
-writes to the pack, so the pack must be built with `--library` as in step 1.
-A pack built without it is refused: "Pack has no standard library".
+Every command but one asks the host: `check`, `info`, `eval`, `analyze` and
+`export` to JSON or to an archive ask the language host, and the commands that
+run a model (`bind`, `compose`, `run`, `verify`, `rerun`) ask its run part.
+The host reads the standard library from the pack and never writes to the
+pack, so the pack must be built with `--library` as in step 1. A pack built
+without it is refused: "Pack has no standard library".
 
-`export --format xmi` and the commands that run a model (`bind`, `compose`,
-`run`, `verify`, `rerun`) still load the model themselves, and can prepare
-the library for such a pack. Give them `--library` once:
+`export --format xmi` still loads the model itself, and can prepare the
+library for such a pack. Give it `--library` once:
 
 ```sh
 target/release/intersect export --pack sysml.pack --format xmi --out out \
@@ -375,7 +376,7 @@ the IRI's last segment, among the inputs and the `.kpar` files in each
 `--project-path` folder, and its `versionConstraint` (Semantic Versioning,
 `1.0.0` meaning `^1.0.0`) must match that archive's `version`.
 
-For `export --format xmi` and the commands that run a model, the standard library can come from the
+For `export --format xmi`, the standard library can come from the
 OMG archives too: repeat `--library` for each `.kpar`. Their files load as `<archive>!/<file>`, so
 the pack prepares a separate snapshot for them once.
 
@@ -398,10 +399,10 @@ give equal bytes. The format is described in
 
 | Option | Meaning |
 |---|---|
-| `--library DIR` | Standard library sources, when the pack has no usable snapshot; or `--library FILE.kpar`, repeated, for library archives. Only for `export --format xmi` and the commands that run a model; the others read the library from the pack |
+| `--library DIR` | Standard library sources, when the pack has no usable snapshot; or `--library FILE.kpar`, repeated, for library archives. Only for `export --format xmi`; every other command reads the library from the pack |
 | `--project-path DIR` | Folder of `.kpar` files that archive inputs' `usage` resolves against (repeatable) |
 | `--project-name`, `--project-version` | Project name and version of `export --format kpar` |
-| `--read-only` | Never write the library snapshot into the pack. Only `export --format xmi` and the commands that run a model ever do |
+| `--read-only` | Never write the library snapshot into the pack. Only `export --format xmi` ever does |
 | `--no-library-cache` | Parse the library even when the pack holds a snapshot (debug). For the same commands as `--library` |
 | `--workspace-root DIR` | The folder that the files given are named below |
 | `--json` | Problems and results as JSON lines |
@@ -410,8 +411,10 @@ give equal bytes. The format is described in
 ## Run a binding
 
 A binding names the models that run together, their clock and the rules that
-exchange values and events between them. `intersect bind` resolves each
-participant to a component and runs them under the Run coordinator.
+exchange values and events between them. `intersect bind` asks the host's run
+part, which resolves each participant to a component and runs them under the
+Run coordinator. The [run host](run-host.md) page describes the two requests
+it makes, which any client can make.
 
 ```text
 binding BatteryPower {
@@ -432,14 +435,15 @@ binding BatteryPower {
 
 ```sh
 intersect bind --pack sysml.pack --binding BatteryPower.bind --until 70 \
-  --fmu-python /path/to/python --workspace-root . --out trace.json PowerManager.sysml
+  --fmu-python /path/to/python --out trace.json PowerManager.sysml
 ```
 
 - A `sysml` participant names a state definition in the given model files. It is
   lowered from the linked model; see the supported subset in the
   [state lowering](../crates/intersect-kerml-eval/src/state_lowering.rs).
-- An `fmu` participant names an entry in a catalog. The catalog is
-  `catalog.json` beside the binding unless `--catalog` gives another. An entry
+- An `fmu` participant names an entry in a catalog. The catalog is the nearest
+  `catalog.json` beside the binding or in a folder above it, unless `--catalog`
+  gives another. An entry
   has a `file`, relative to the catalog, and may state `units` for variables
   whose unit the FMU omits.
 - FMUs are FMI 2.0 Co-Simulation and run through FMPy. Give a Python that has
@@ -447,9 +451,13 @@ intersect bind --pack sysml.pack --binding BatteryPower.bind --until 70 \
   hold a binary for this platform.
 - `--until` is the run length in seconds and must end on a communication point.
 - `--out` writes the version 2 trace. Without it, `--json` prints the trace.
-- `--workspace-root DIR` names the model files as an editor that opened `DIR`
-  does. The trace's element keys cover each file's name, so give this when the
-  trace will be shown on diagrams in the Workbench.
+- The model files are named as the host names them: below the folder that
+  holds them all, as an editor that opened that folder does. The trace's
+  element keys cover each file's name, so a trace made here can be shown on
+  diagrams in the Workbench. `--workspace-root DIR` names them below `DIR`
+  instead.
+- The standard library comes from the pack, as for `check`: build the pack
+  with `--library`.
 
 The command prints each delivered event with the binding lines that sent it and
 the model element that reacted. Rules that act at a crossing are not supported

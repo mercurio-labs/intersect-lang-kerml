@@ -184,15 +184,13 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "intersect-kerml",
- "intersect-kerml-eval",
  "intersect-kerml-ide",
  "intersect-kerml-pack",
+ "intersect-kerml-run",
  "intersect-kpar",
  "intersect-model",
  "intersect-run",
- "intersect-run-catalog",
  "intersect-text",
- "intersect-view-host",
  "serde",
  "serde_json",
  "sha2",
@@ -253,6 +251,16 @@ dependencies = [
  "intersect-model",
  "intersect-text",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "intersect-kerml-run"
+version = "0.1.0"
+dependencies = [
+ "intersect-kerml-eval",
+ "intersect-kerml-ide",
+ "intersect-run",
  "serde_json",
 ]
 

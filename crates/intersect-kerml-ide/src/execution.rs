@@ -82,21 +82,34 @@ impl Host {
             Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
         let target = params["target"].as_str().ok_or("Missing target name")?;
         // A component built from a file has variables and no model. Each is
-        // matched by name to a feature of the element it stands for.
+        // matched by name to a feature of the element it stands for. A caller
+        // that does not yet know the variables asks for every feature.
         let mut features = serde_json::Map::new();
-        if let Some(names) = params["features"].as_array() {
+        let wanted = &params["features"];
+        if wanted.is_array() || wanted == "all" {
             let element = evaluator
                 .resolve_target(target)
                 .map_err(|error| error.to_string())?;
-            for name in names.iter().filter_map(Value::as_str) {
-                let found = evaluator
-                    .feature_named(element, name)
-                    .and_then(|feature| feature.map(|id| evaluator.identity(id)).transpose())
+            let named = evaluator
+                .features_named(element)
+                .map_err(|error| error.to_string())?;
+            for (name, feature) in named {
+                let asked = wanted
+                    .as_array()
+                    .is_none_or(|names| names.iter().any(|wanted| wanted == name));
+                // Of two features with one name the first is the element's.
+                if !asked || features.contains_key(name) {
+                    continue;
+                }
+                let identity = evaluator
+                    .identity(feature)
                     .map_err(|error| error.to_string())?;
-                if let Some(found) = found.and_then(|identity| model.lookup(&identity)) {
+                if let Some(found) = model.lookup(&identity) {
                     features.insert(name.to_owned(), json!(key(found)?));
                 }
             }
+        } else if !wanted.is_null() {
+            return Err("features is a list of names, or \"all\"".into());
         }
         Ok(json!({
             "revision": self.revision,

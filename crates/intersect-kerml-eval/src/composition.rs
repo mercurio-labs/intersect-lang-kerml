@@ -897,16 +897,29 @@ impl Evaluator<'_> {
     /// it has from its types. This is how a component's variable finds the
     /// model element it realises.
     pub fn feature_named(&self, element: ObjId, name: &str) -> Result<Option<ObjId>, EvalError> {
-        let mut candidates = self.nav.owned_features(element)?;
-        for ty in self.nav.types(element)? {
-            candidates.extend(self.nav.all_features(ty)?);
-        }
-        for feature in candidates {
-            if self.nav.string(feature, "Element", "declaredName")? == Some(name) {
+        for (found, feature) in self.features_named(element)? {
+            if found == name {
                 return Ok(Some(feature));
             }
         }
         Ok(None)
+    }
+
+    /// Every named feature of an element, its own before those it has from
+    /// its types. Of two with one name the first is the one
+    /// [`Self::feature_named`] finds.
+    pub fn features_named(&self, element: ObjId) -> Result<Vec<(&str, ObjId)>, EvalError> {
+        let mut candidates = self.nav.owned_features(element)?;
+        for ty in self.nav.types(element)? {
+            candidates.extend(self.nav.all_features(ty)?);
+        }
+        let mut named = Vec::new();
+        for feature in candidates {
+            if let Some(name) = self.nav.string(feature, "Element", "declaredName")? {
+                named.push((name, feature));
+            }
+        }
+        Ok(named)
     }
 
     /// Whether a definition has something of its own that runs: a state

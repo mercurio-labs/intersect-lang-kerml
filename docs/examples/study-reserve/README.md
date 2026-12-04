@@ -11,7 +11,7 @@ and reports pass or fail.
 | [catalog.json](catalog.json) | Which engine and file run each part, and which output reports which crossing |
 | [EventStation.mo](EventStation.mo) | The Modelica source of the two FMUs |
 | [ReserveStudy.bind](ReserveStudy.bind) | The binding the model generates, kept here to read; nothing uses this copy |
-| [recorded-report.xml](recorded-report.xml), [runs/](runs/) | The JUnit report and the two traces of a run |
+| [recorded-report.xml](recorded-report.xml), [runs/](runs/) | The JUnit report and the two traces of a run. The traces were recorded before the command line named model files as the host does, so `rerun` refuses them as changed until they are recorded again |
 
 ## Run it
 

@@ -16,16 +16,16 @@ path = "src/main.rs"
 # commands that read it always come from one build.
 intersect-kerml-pack = { path = "../intersect-kerml-pack" }
 intersect-model.workspace = true
-intersect-run-catalog.workspace = true
-# Durable element keys, the same ones a diagram's symbols carry.
-intersect-view-host.workspace = true
-# The coordinator, binding language and FMU bridge for the bind command.
+# The FMPy bridge the bind commands start, and the binding and trace readers
+# that check a file before the pack is loaded.
 intersect-run = { git = "https://github.com/mercurio-labs/intersect-run.git", rev = "80ca698c01c80ad545d0f8f3b63715fabe06c99a" }
 intersect-text.workspace = true
 intersect-kerml = { path = "../intersect-kerml" }
-intersect-kerml-eval = { path = "../intersect-kerml-eval" }
-# The language host. `operations` and `call` are its client.
+# The language host: what a pack describes, before one is loaded.
 intersect-kerml-ide = { path = "../intersect-kerml-ide" }
+# The run host: the language host and the part that runs what it lowers.
+# Every command that asks a host asks this one.
+intersect-kerml-run = { path = "../intersect-kerml-run" }
 base64 = "0.22"
 # Project archive (.kpar) inputs, library archives and kpar export.
 intersect-kpar = { path = "../intersect-kpar" }

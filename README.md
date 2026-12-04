@@ -61,6 +61,7 @@ python3 -B tools/compiler_build.py -- doc --locked --no-deps -p intersect-kerml 
 | --- | --- | --- |
 | `intersect-kerml` | Native language loading, scopes, and language packs | `target/doc/intersect_kerml/index.html` |
 | `intersect-kerml-ide` | Source analysis, navigation, completion, and bounded view commands for native or WASM hosts | `target/doc/intersect_kerml_ide/index.html` |
+| `intersect-kerml-run` | The run host: the IDE facade and the part that runs what it lowers, behind one entry point ([requests](docs/run-host.md)) | `target/doc/intersect_kerml_run/index.html` |
 | `intersect-kerml-eval` | Expression evaluation over the stored model | `target/doc/intersect_kerml_eval/index.html` |
 | `intersect-kpar` | Reading, writing, and resolving KPAR archives | `target/doc/intersect_kpar/index.html` |
 | `intersect-kpar-host` | Host-side archive acquisition and dependency locks | `target/doc/intersect_kpar_host/index.html` |

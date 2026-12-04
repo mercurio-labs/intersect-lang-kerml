@@ -3,7 +3,7 @@
 //! It lists a folder, reads the files the host accepts, and prints what the
 //! host answers. Nothing here decides anything about a model: which files are
 //! a project, what they are named and what a request means are the host's.
-use intersect_kerml_ide::Host;
+use intersect_kerml_run::RunHost as Host;
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
@@ -121,7 +121,7 @@ fn call(
     root: Option<&Path>,
     inputs: &[PathBuf],
 ) -> Result<Value, String> {
-    let mut host = open(file_bytes(pack)?, pack)?;
+    let mut host = open(file_bytes(pack)?, pack, None)?;
     if !inputs.is_empty() {
         let mut analysis = read(&mut host, &located(inputs, root)?, &[])?.request;
         // The revision the project is analysed at, unless the caller named one.
@@ -169,10 +169,12 @@ fn operations(catalog: &Value, json: bool) -> Result<String, String> {
 }
 
 /// A host with the language of the pack at `pack`, whose bytes are `bytes`,
-/// loaded.
-fn open(bytes: Vec<u8>, pack: &Path) -> Result<Host, String> {
-    let mut host = Host::default();
+/// loaded. It is a run host, so it answers the run requests too; `python` is
+/// the Python with FMPy it runs FMUs with, when the command line named one.
+fn open(bytes: Vec<u8>, pack: &Path, python: Option<&Path>) -> Result<Host, String> {
+    let mut host = Host::default().with_outside(super::binding::runner(python));
     let loaded = host
+        .language()
         .load_pack_for_analysis(bytes)
         .map_err(|error| format!("{}: {error}", pack.display()))?;
     if loaded["viewFunctions"]["origin"] == "compiled" {
@@ -536,7 +538,11 @@ pub(super) fn analysed(options: &super::Options) -> Result<Analysed, String> {
         use sha2::{Digest, Sha256};
         format!("{:x}", Sha256::digest(&bytes))
     };
-    let mut host = open(bytes, &options.pack)?;
+    let python = options
+        .binding
+        .as_ref()
+        .and_then(|binding| binding.python());
+    let mut host = open(bytes, &options.pack, python)?;
     lap("pack loaded");
     let Project { mut request, shown } = if options.files.is_empty() {
         Project {
@@ -586,7 +592,7 @@ pub(super) fn line_column(range: &Value) -> Option<(u64, u64)> {
 
 /// `intersect info`: what the pack holds, as the host reads it.
 pub(super) fn info(options: &super::Options) -> Result<bool, String> {
-    let described = Host::describe_pack(file_bytes(&options.pack)?)
+    let described = intersect_kerml_ide::Host::describe_pack(file_bytes(&options.pack)?)
         .map_err(|error| format!("{}: {error}", options.pack.display()))?;
     let rows = |field: &str| described[field].as_array().into_iter().flatten();
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();

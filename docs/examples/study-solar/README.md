@@ -69,6 +69,11 @@ intersect rerun --pack /path/to/sysml.pack --recorded runs/solar-overcast.trace.
 runs/solar-overcast.trace.json: reproduced: 6 components, 4 signals, 606 entries, exactly
 ```
 
+The traces in `runs/` were recorded before the command line named model files
+as the host does, so their element keys are the earlier ones and `rerun`
+refuses them as changed. Record them again with the `verify` command above
+before running one again.
+
 It exits 1 and names the first entry that differs when the result is not the
 same; `--tolerance 1e-9` allows numbers to differ by that much relative to
 their size, and `--out` keeps the new trace. A component that has changed
