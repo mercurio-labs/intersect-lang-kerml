@@ -7,7 +7,8 @@ const START: &str = r#"{
   "properties": {
     "revision": {"type": "integer", "minimum": 0},
     "id": {"type": "string"},
-    "target": {"type": "string"}
+    "target": {"type": "string"},
+    "instance": {"type": "string", "default": "machine"}
   },
   "required": ["revision"]
 }"#;

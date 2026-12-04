@@ -25,7 +25,8 @@ test. Each request has a parameter schema in the `host/operations` answer.
 ## One state machine, event by event
 
 `engine/start` takes `revision` and the state definition, by `id` or by
-`target`, its qualified name. It answers `session`, the `descriptor` of the
+`target`, its qualified name, and may take `instance`, the name the machine
+has in the trace (`machine` if left out). It answers `session`, the `descriptor` of the
 machine (its events and variables) and the `trace` so far. `engine/deliver`
 takes `session`, `event` and `at`, a time in milliseconds no earlier than the
 last, and answers `applied`, a `reason` when the event was not taken, and the

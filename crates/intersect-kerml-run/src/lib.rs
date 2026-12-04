@@ -89,6 +89,7 @@ impl RunHost {
                         "revision": params["revision"],
                         "id": params["id"],
                         "target": params["target"],
+                        "instance": params["instance"],
                         "nanosPerTick": NANOS_PER_TICK,
                     }),
                 )?;

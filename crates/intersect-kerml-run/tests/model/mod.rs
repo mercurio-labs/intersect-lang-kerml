@@ -96,7 +96,15 @@ fn a_state_definition_is_run_by_name_through_the_one_host() -> Result<(), String
         json!({"revision": 1, "id": sites["sites"][0]["id"]}),
     )?;
     assert_eq!(again["descriptor"], started["descriptor"]);
+    assert_eq!(again["descriptor"]["id"], "machine");
     assert_ne!(again["session"], started["session"]);
+    // The machine has the name the caller gives it.
+    let named = request(
+        &mut host,
+        "engine/start",
+        json!({"revision": 1, "target": "ControlBox::PanelController", "instance": "panel"}),
+    )?;
+    assert_eq!(named["descriptor"]["id"], "panel");
     // A revision that is not the current one is refused as any request is.
     assert!(
         request(
