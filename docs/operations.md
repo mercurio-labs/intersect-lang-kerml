@@ -62,6 +62,7 @@ test.
 | `views/rendering` | Read | Preview | Analysis |  | Returns the rendering selection for a view at the requested revision. |
 | `views/ruleSets` | Read | Preview | Language |  | Lists the identifiers and labels of the language’s rule sets. |
 | `views/scene` | Read | Stable | Analysis |  | Returns the scene for a view, with what the view exposes but does not draw named as problems. |
+| `views/start` | Read | Preview | Analysis |  | Returns the scope a view starts with when its file names nothing: every named element for a table, the top-level ones for a graph. |
 | `views/targets` | Read | Preview | Analysis |  | Lists the eligible target symbols for a tool in a view. |
 | `workspace/analyze` | Change | Stable | Language |  | Analyzes the supplied sources, descriptor and archives and returns project nodes and diagnostics, each explained in the modeller's terms. |
 | `workspace/files` | Read | Stable | Nothing |  | Decides which files of a listed folder belong to the project, what kind each is and the name the host knows it by. |
