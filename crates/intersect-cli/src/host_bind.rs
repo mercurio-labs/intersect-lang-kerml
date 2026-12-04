@@ -1,42 +1,36 @@
-//! Handwritten CLI host for a binding: resolve its participants to components
-//! and run them under the Run coordinator.
+//! Handwritten CLI client of the run host for a binding.
 //!
-//! This is where opaque participant kinds get a meaning. `sysml` lowers a
-//! linked state definition, or holds the valued attributes of any other
-//! definition; `component` (or the older `fmu`) starts the FMPy runner on a
-//! catalog entry. The units a binding or a descriptor names are supplied here
-//! as data.
+//! The run host decides everything about a run: what a participant kind
+//! means, which catalog a binding uses, how long it runs and what its
+//! requirements showed. This file reads the files a person named, asks
+//! `engine/prepare` and `engine/run`, prints the answers, and starts the FMPy
+//! runner when the run host asks for a component it cannot run itself.
 //!
 //! A binding is read from a `.bind` file, or generated from the model: from a
 //! part definition, or with a study from an analysis case definition. A
 //! binding with a study is run once for each of its cases and judged.
 //!
 //! A trace can be run again: it carries the plan it was run from and what
-//! each component was built from, so `rerun` builds the same components from
-//! the model and catalog as they are now, runs the plan and says whether the
-//! result is the same. A component that has changed since is refused.
-use intersect_kerml_eval::{
-    EvalMode, Evaluator, Model, binding_units::binding_units, state_hooks::RcoreChartHooks,
-    state_lowering::ENGINE_ID,
-};
+//! each component was built from, so `rerun` has the same components built
+//! from the model and catalog as they are now, runs the plan and says whether
+//! the result is the same.
+use super::client;
+use intersect_kerml_run::Outside;
 use intersect_run::{
-    binding_host::{self, Built, Catalog, CatalogFmu, Resolved},
-    bridge::{BridgeComponent, ProcessTransport, fmpy_command},
-    component::{Component, Values},
-    compose::{Binding, Participant},
-    constants,
-    signal_trace::{EntryKind, SignalTrace},
-    state_machine,
-    study::{Case, CaseReport, Comparison, Verdict},
+    binding_host::Catalog,
+    bridge::{ProcessTransport, Transport, fmpy_command},
+    compose::Binding,
+    signal_trace::SignalTrace,
 };
+use serde_json::{Value, json};
 use std::{
+    cell::{Cell, RefCell},
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
+    rc::Rc,
 };
 
-/// Every component and the plan count milliseconds.
-const NANOS_PER_TICK: u64 = 1_000_000;
 const PYTHON_VARIABLE: &str = "INTERSECT_FMPY_PYTHON";
 
 /// What the command is asked to do with the binding.
@@ -95,6 +89,11 @@ impl Arguments {
         Ok(())
     }
 
+    /// The Python with FMPy that `--fmu-python` names.
+    pub(super) fn python(&self) -> Option<&Path> {
+        self.python.as_deref()
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         if self.action == Action::Rerun {
             return match (&self.trace, &self.binding, &self.root, &self.until) {
@@ -117,73 +116,162 @@ impl Arguments {
     }
 }
 
-/// Where the binding comes from.
+/// The FMPy runner as the run host reaches it: one process a component.
+struct Fmpy {
+    python: Option<PathBuf>,
+    running: RefCell<BTreeMap<u64, ProcessTransport>>,
+    started: Cell<u64>,
+}
+
+/// What runs FMUs for a host opened here: the Python `--fmu-python` names,
+/// or else the one the environment does.
+pub(super) fn runner(python: Option<&Path>) -> Rc<dyn Outside> {
+    Rc::new(Fmpy {
+        python: python
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::var_os(PYTHON_VARIABLE).map(PathBuf::from)),
+        running: RefCell::default(),
+        started: Cell::new(0),
+    })
+}
+
+impl Outside for Fmpy {
+    fn start(&self, component: &Value) -> Result<u64, String> {
+        let python = self.python.as_deref().ok_or_else(|| {
+            format!("a component needs --fmu-python or {PYTHON_VARIABLE}: a Python with FMPy")
+        })?;
+        let text = |field: &str| {
+            component[field]
+                .as_str()
+                .ok_or_else(|| format!("the component to start has no {field}"))
+        };
+        // The catalog's file is named as this command named it to the host.
+        let file = Path::new(text("catalog")?)
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join(text("file")?);
+        if !file.is_file() {
+            // An FMU is built, and is rarely kept with a project.
+            let hint = component["build"]
+                .as_str()
+                .map_or(String::new(), |build| format!(". To build it: {build}"));
+            return Err(format!("{}: FMU file not found{hint}", file.display()));
+        }
+        let ticks = component["nanosPerTick"]
+            .as_u64()
+            .ok_or("the component to start has no nanosPerTick")?;
+        let mut command = fmpy_command(python, &file, text("id")?, ticks);
+        command.args(
+            component["arguments"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str),
+        );
+        let session = self.started.get() + 1;
+        self.started.set(session);
+        self.running
+            .borrow_mut()
+            .insert(session, ProcessTransport::spawn(command)?);
+        Ok(session)
+    }
+
+    fn call(&self, session: u64, request: &Value) -> Result<Value, String> {
+        self.running
+            .borrow_mut()
+            .get_mut(&session)
+            .ok_or("the component is no longer running")?
+            .call(request)
+    }
+
+    fn stop(&self, session: u64) {
+        self.running.borrow_mut().remove(&session);
+    }
+}
+
+/// What is to be run.
 enum Source {
-    File(PathBuf, Box<Binding>),
+    /// A binding's file: the path as given, and its text.
+    File(PathBuf, String),
     /// The qualified name of a part or analysis case definition.
     Model(String),
-    /// A trace whose plan is run again.
-    Trace(PathBuf, Box<SignalTrace>),
+    /// A trace whose plan is run again: the path as given, and the trace.
+    Trace(PathBuf, Value),
 }
 
-pub(super) struct Selected {
-    action: Action,
+/// Everything read before the model is.
+struct Selected {
     source: Source,
-    catalog: Catalog,
-    catalog_dir: PathBuf,
+    /// Where the binding is, or for one with no file a file of the model: the
+    /// search for a catalog starts in its folder. Named as the host is told.
+    place: String,
+    /// The catalog `--catalog` names, or the nearest `catalog.json` in the
+    /// folder of `place` or above it: its name and text.
+    catalog: Option<(String, String)>,
+    /// Whether `--catalog` chose it.
+    named: bool,
     until_ms: Option<u64>,
-    python: Option<PathBuf>,
-    report: Option<PathBuf>,
     /// How far two numbers may differ, relative to their size, when a rerun
     /// is compared with its trace.
-    tolerance: f64,
+    tolerance: Option<f64>,
 }
 
-/// Read and parse everything that does not need the model, so a mistake in
-/// the binding is reported before the library is loaded. A catalog is taken
-/// from `--catalog`, or from `catalog.json` beside the binding or the first
-/// model file.
-pub(super) fn load(arguments: &Arguments, files: &[PathBuf]) -> Result<Selected, String> {
-    let (source, beside) = match (&arguments.binding, &arguments.root) {
-        _ if arguments.trace.is_some() => {
-            let path = arguments.trace.clone().unwrap_or_default();
-            let text = fs::read_to_string(&path)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-            let trace: SignalTrace = serde_json::from_str(&text)
-                .map_err(|error| format!("{}: not a trace: {error}", path.display()))?;
-            (
-                Source::Trace(path, Box::new(trace)),
-                files.first().and_then(|file| file.parent()),
-            )
+/// The name the host is told for a file: its whole path, with `/` between
+/// folders.
+fn name(path: &Path) -> Result<String, String> {
+    let whole =
+        std::path::absolute(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    Ok(whole.to_string_lossy().replace('\\', "/"))
+}
+
+fn text_of(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Read and check everything that does not need the model, so a mistake in
+/// the binding is reported before the pack is loaded.
+fn load(arguments: &Arguments, files: &[PathBuf]) -> Result<Selected, String> {
+    // A binding generated from the model, and a trace, are beside the model.
+    let beside_model = || {
+        let first = files.first().map_or(Path::new("."), PathBuf::as_path);
+        if first.is_dir() {
+            first.join("model")
+        } else {
+            first.to_path_buf()
         }
-        (Some(path), _) => {
-            let text =
-                fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-            let binding =
-                Binding::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
-            (Source::File(path.clone(), Box::new(binding)), path.parent())
-        }
-        (None, Some(root)) => (
-            Source::Model(root.clone()),
-            files.first().and_then(|file| file.parent()),
-        ),
-        (None, None) => return Err("missing binding file".into()),
     };
-    let beside = beside.unwrap_or(Path::new(".")).join("catalog.json");
-    let path = arguments
-        .catalog
-        .clone()
-        .or_else(|| beside.is_file().then_some(beside));
-    let (catalog, catalog_dir) = match path {
-        Some(path) => {
-            let text = fs::read_to_string(&path)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-            let catalog = serde_json::from_str(&text)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-            let dir = path.parent().unwrap_or(Path::new(".")).to_path_buf();
-            (catalog, dir)
+    let (source, place) = match (&arguments.trace, &arguments.binding, &arguments.root) {
+        (Some(path), _, _) => {
+            let text = text_of(path)?;
+            serde_json::from_str::<SignalTrace>(&text)
+                .map_err(|error| format!("{}: not a trace: {error}", path.display()))?;
+            let trace = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+            (Source::Trace(path.clone(), trace), beside_model())
         }
-        None => (Catalog::default(), PathBuf::from(".")),
+        (None, Some(path), _) => {
+            let text = text_of(path)?;
+            Binding::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+            (Source::File(path.clone(), text), path.clone())
+        }
+        (None, None, Some(root)) => (Source::Model(root.clone()), beside_model()),
+        (None, None, None) => return Err("missing binding file".into()),
+    };
+    let nearest = || {
+        let place = std::path::absolute(&place).ok()?;
+        place
+            .ancestors()
+            .skip(1)
+            .map(|folder| folder.join("catalog.json"))
+            .find(|catalog| catalog.is_file())
+    };
+    let catalog = match arguments.catalog.clone().or_else(nearest) {
+        None => None,
+        Some(path) => {
+            let text = text_of(&path)?;
+            serde_json::from_str::<Catalog>(&text)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            Some((name(&path)?, text))
+        }
     };
     let until_ms = match arguments.until.as_deref() {
         None => None,
@@ -199,45 +287,21 @@ pub(super) fn load(arguments: &Arguments, files: &[PathBuf]) -> Result<Selected,
         }
     };
     Ok(Selected {
-        action: arguments.action,
         source,
+        place: name(&place)?,
         catalog,
-        catalog_dir,
+        named: arguments.catalog.is_some(),
         until_ms,
-        python: arguments
-            .python
-            .clone()
-            .or_else(|| std::env::var_os(PYTHON_VARIABLE).map(PathBuf::from)),
-        report: arguments.report.clone(),
         tolerance: match arguments.tolerance.as_deref() {
-            None => 0.0,
-            Some(text) => text
-                .parse()
-                .ok()
-                .filter(|tolerance: &f64| (0.0..1.0).contains(tolerance))
-                .ok_or_else(|| format!("--tolerance {text} is not a number from 0 up to 1"))?,
+            None => None,
+            Some(text) => Some(
+                text.parse()
+                    .ok()
+                    .filter(|tolerance: &f64| (0.0..1.0).contains(tolerance))
+                    .ok_or_else(|| format!("--tolerance {text} is not a number from 0 up to 1"))?,
+            ),
         },
     })
-}
-
-/// The key a diagram's symbol carries for a linked element, so a trace written
-/// here can be shown on a diagram of the same model.
-fn key(model: &Model, identity: &str) -> Option<String> {
-    intersect_view_host::element_key(
-        model.lookup(identity)?,
-        &["declaredName".into(), "declaredShortName".into()],
-        &[],
-    )
-    .ok()
-}
-
-/// The key of the element with a qualified name.
-fn key_of(model: &Model, evaluator: &Evaluator<'_>, name: &str) -> Result<String, String> {
-    let identity = evaluator
-        .resolve_target(name)
-        .and_then(|element| evaluator.identity(element))
-        .map_err(|error| error.to_string())?;
-    key(model, &identity).ok_or_else(|| format!("{name} has no element key"))
 }
 
 fn escape(text: &str) -> String {
@@ -247,45 +311,53 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+fn word<'a>(value: &'a Value, field: &str) -> &'a str {
+    value[field].as_str().unwrap_or_default()
+}
+
+fn list<'a>(value: &'a Value, field: &str) -> &'a [Value] {
+    value[field].as_array().map_or(&[], Vec::as_slice)
+}
+
 /// What the requirements showed, as a JUnit report: a test suite for each
 /// case and a test for each requirement. A requirement the run did not settle
 /// is a failure here, since a report that passes must mean every one held.
-fn junit(name: &str, reports: &[CaseReport]) -> String {
+fn junit(name: &str, reports: &[Value]) -> String {
     let mut text = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites>\n");
     for report in reports {
-        let failures = report
-            .requirements
+        let requirements = list(report, "requirements");
+        let failures = requirements
             .iter()
-            .filter(|result| result.verdict != Verdict::Pass)
+            .filter(|result| result["verdict"] != "pass")
             .count();
         text.push_str(&format!(
             "  <testsuite name=\"{}.{}\" tests=\"{}\" failures=\"{failures}\">\n",
             escape(name),
-            escape(&report.case),
-            report.requirements.len().max(1),
+            escape(word(report, "case")),
+            requirements.len().max(1),
         ));
-        if report.requirements.is_empty() {
+        if requirements.is_empty() {
             text.push_str("    <testcase name=\"ran\"/>\n");
         }
-        for result in &report.requirements {
+        for result in requirements {
             let said = statement(result);
             text.push_str(&format!(
                 "    <testcase classname=\"{}\" name=\"{}\"",
-                escape(&result.id),
+                escape(word(result, "id")),
                 escape(&said)
             ));
-            match result.verdict {
-                Verdict::Pass => text.push_str("/>\n"),
+            match word(result, "verdict") {
+                "pass" => text.push_str("/>\n"),
                 verdict => text.push_str(&format!(
                     ">\n      <failure message=\"{}\"/>\n    </testcase>\n",
                     escape(&format!(
                         "{}: {said}, found {}",
-                        if verdict == Verdict::Fail {
+                        if verdict == "fail" {
                             "failed"
                         } else {
                             "not settled by this run"
                         },
-                        found(result.value, result.unit.as_deref())
+                        found(&result["value"], &result["unit"])
                     ))
                 )),
             }
@@ -296,507 +368,278 @@ fn junit(name: &str, reports: &[CaseReport]) -> String {
     text
 }
 
-fn found(value: Option<f64>, unit: Option<&str>) -> String {
-    match (value, unit) {
+fn found(value: &Value, unit: &Value) -> String {
+    match (value.as_f64(), unit.as_str()) {
         (Some(value), Some(unit)) if unit != "1" => format!("{value} {unit}"),
         (Some(value), _) => value.to_string(),
         (None, _) => "no value".into(),
     }
 }
 
-fn statement(result: &intersect_run::study::RequirementResult) -> String {
+fn statement(result: &Value) -> String {
     format!(
         "{} {} {}",
-        result.measure,
-        match result.comparison {
-            Comparison::AtLeast => "at least",
-            Comparison::AtMost => "at most",
+        word(result, "measure"),
+        if result["comparison"] == "atLeast" {
+            "at least"
+        } else {
+            "at most"
         },
-        found(Some(result.limit), result.unit.as_deref())
+        found(&result["limit"], &result["unit"])
     )
 }
 
-impl Selected {
-    fn sysml(
-        &self,
-        participant: &Participant,
-        stands_for: Option<&String>,
-        parameters: &Values,
-        model: &Model,
-        evaluator: &Evaluator<'_>,
-    ) -> Result<Box<dyn Component>, String> {
-        let definition = evaluator
-            .resolve_target(&participant.target)
-            .map_err(|error| error.to_string())?;
-        let keyed = |identity: &str| key(model, identity);
-        if !evaluator
-            .is_state_definition(definition)
-            .map_err(|error| error.to_string())?
-        {
-            let values = evaluator
-                .lower_fixed_values(definition)
-                .map_err(|error| error.to_string())?;
-            let mut input = values.constants_input(&participant.alias, NANOS_PER_TICK, keyed);
-            if let Some(element) = stands_for {
-                input["element"] = element.as_str().into();
-            }
-            return constants::instantiate(&input, parameters).map_err(|error| error.to_string());
-        }
-        let lowered = evaluator
-            .lower_state_definition(definition)
-            .map_err(|error| error.to_string())?;
-        // By default a machine stands for its definition. A binding that runs
-        // one usage of it says which, and the `state` signal follows.
-        let mut input = lowered.chart_input(&participant.alias, NANOS_PER_TICK, keyed);
-        if let Some(element) = stands_for {
-            input["element"] = element.as_str().into();
-        }
-        debug_assert_eq!(ENGINE_ID, state_machine::ENGINE_ID);
-        let hooks = RcoreChartHooks::compile(&lowered.hooks)?;
-        state_machine::instantiate_with(&input, parameters, Box::new(hooks))
-            .map_err(|error| error.to_string())
-    }
+/// A trace as the Run library writes it.
+fn written_trace(trace: &Value) -> Result<String, String> {
+    let trace: SignalTrace =
+        serde_json::from_value(trace.clone()).map_err(|error| error.to_string())?;
+    serde_json::to_string(&trace).map_err(|error| error.to_string())
+}
 
-    fn component(
-        &self,
-        participant: &Participant,
-        parameters: &Values,
-    ) -> Result<(BridgeComponent<ProcessTransport>, &CatalogFmu), String> {
-        let entry = self.catalog.fmu(&participant.target)?;
-        if let Some(engine) = &entry.engine
-            && !matches!(engine.as_str(), "fmi.cs@2" | "fmi.cs@3")
-        {
-            return Err(format!(
-                "this host runs fmi.cs@2 and fmi.cs@3 components, not {engine}"
-            ));
-        }
-        let python = self.python.as_deref().ok_or_else(|| {
-            format!("a component needs --fmu-python or {PYTHON_VARIABLE}: a Python with FMPy")
-        })?;
-        let file = self.catalog_dir.join(&entry.file);
-        if !file.is_file() {
-            // An FMU is built, and is rarely kept with a project.
-            let hint = entry
-                .build
-                .as_deref()
-                .map_or(String::new(), |build| format!(". To build it: {build}"));
-            return Err(format!("{}: FMU file not found{hint}", file.display()));
-        }
-        let mut command = fmpy_command(python, &file, &participant.alias, NANOS_PER_TICK);
-        command.args(entry.bridge_arguments());
-        let component = BridgeComponent::connect(ProcessTransport::spawn(command)?, parameters)
-            .map_err(|error| error.to_string())?;
-        if let Some(engine) = &entry.engine
-            && *engine != component.describe().kind
-        {
-            return Err(format!(
-                "the catalog says {engine}, and {} is a {} component",
-                entry.file,
-                component.describe().kind
-            ));
-        }
-        Ok((component, entry))
+fn write(path: &Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
     }
+    fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))
+}
 
-    /// Build every participant for one case. `names` holds the model element
-    /// each participant stands for as written, and `binding` the same as keys.
-    fn participants(
-        &self,
-        binding: &Binding,
-        names: &[Option<String>],
-        case: &Case,
-        label: &str,
-        model: &Model,
-        evaluator: &Evaluator<'_>,
-    ) -> Result<Vec<Resolved<ProcessTransport>>, String> {
-        let mut participants = Vec::new();
-        for (participant, name) in binding.participants.iter().zip(names) {
-            let located = |error: String| {
-                format!(
-                    "{label}:{}: {} {}: {error}",
-                    participant.line, participant.kind, participant.alias
-                )
-            };
-            let parameters = case.parameters(&participant.alias);
-            participants.push(match participant.kind.as_str() {
-                "sysml" => Resolved {
-                    component: Built::Other(
-                        self.sysml(
-                            participant,
-                            participant.element.as_ref(),
-                            &parameters,
-                            model,
-                            evaluator,
-                        )
-                        .map_err(located)?,
-                    ),
-                    units: BTreeMap::new(),
-                },
-                kind if Catalog::resolves(kind) => {
-                    let (mut component, entry) =
-                        self.component(participant, &parameters).map_err(located)?;
-                    // A component built from a file does not know the model it
-                    // stands for. The binding says which element, and each of
-                    // its variables is matched by name to a feature of it.
-                    let mut variables = BTreeMap::new();
-                    if let Some(name) = name {
-                        let element = evaluator
-                            .resolve_target(name)
-                            .map_err(|error| located(error.to_string()))?;
-                        for variable in &component.describe().variables {
-                            let feature = evaluator
-                                .feature_named(element, &variable.name)
-                                .and_then(|feature| {
-                                    feature.map(|id| evaluator.identity(id)).transpose()
-                                })
-                                .map_err(|error| located(error.to_string()))?;
-                            if let Some(found) = feature.and_then(|identity| key(model, &identity))
-                            {
-                                variables.insert(variable.name.clone(), found);
-                            }
-                        }
-                    }
-                    component
-                        .set_elements(participant.element.clone(), &variables)
-                        .map_err(|error| located(error.to_string()))?;
-                    Resolved {
-                        component: Built::Bridged(Box::new(component)),
-                        units: entry.units.clone(),
-                    }
-                }
-                other => {
-                    return Err(located(format!(
-                        "this host runs sysml and component participants, not {other}"
-                    )));
-                }
-            });
-        }
-        Ok(participants)
-    }
-
-    /// Build the components a trace names, run its plan again and say
-    /// whether the result is the trace.
-    fn rerun(
-        &self,
-        path: &Path,
-        trace: &SignalTrace,
-        model: &Model,
-        evaluator: &Evaluator<'_>,
-        out: Option<&Path>,
-        json_output: bool,
-    ) -> Result<bool, String> {
-        let label = path.display().to_string();
-        let located = |error: String| format!("{label}: {error}");
-        let plan = binding_host::locked_plan(trace).map_err(|error| located(error.to_string()))?;
-        if plan.sources.is_empty() {
-            return Err(located(
-                "the trace does not say what its components were built from; run its binding again to get a trace that can be rerun".into(),
-            ));
-        }
-        let mut participants = Vec::new();
-        for recorded in &trace.components {
-            let source = plan.sources.get(&recorded.id).ok_or_else(|| {
-                located(format!(
-                    "the trace does not say what {} was built from",
-                    recorded.id
-                ))
-            })?;
-            let participant = Participant {
-                alias: recorded.id.clone(),
-                kind: source.kind.clone(),
-                target: source.target.clone(),
-                element: recorded.element.clone(),
-                line: 0,
-            };
-            let named =
-                |error: String| located(format!("{} {}: {error}", source.kind, recorded.id));
-            participants.push(match source.kind.as_str() {
-                "sysml" => Resolved {
-                    component: Built::Other(
-                        self.sysml(
-                            &participant,
-                            recorded.element.as_ref(),
-                            &source.parameters,
-                            model,
-                            evaluator,
-                        )
-                        .map_err(named)?,
-                    ),
-                    units: BTreeMap::new(),
-                },
-                kind if Catalog::resolves(kind) => {
-                    let (mut component, entry) = self
-                        .component(&participant, &source.parameters)
-                        .map_err(named)?;
-                    // The trace says which element each recorded variable
-                    // stood for; that is all of them a trace can show.
-                    let variables = trace
-                        .signals
-                        .iter()
-                        .filter(|signal| signal.component == recorded.id)
-                        .filter_map(|signal| {
-                            Some((signal.variable.clone(), signal.element.clone()?))
-                        })
-                        .collect();
-                    component
-                        .set_elements(recorded.element.clone(), &variables)
-                        .map_err(|error| named(error.to_string()))?;
-                    Resolved {
-                        component: Built::Bridged(Box::new(component)),
-                        units: entry.units.clone(),
-                    }
-                }
-                other => {
-                    return Err(named(format!(
-                        "this host runs sysml and component participants, not {other}"
-                    )));
-                }
-            });
-        }
-        let again = binding_host::run_plan(plan, participants)
-            .map_err(|error| located(error.to_string()))?;
-        if let Some(path) = out {
-            let text = serde_json::to_string(&again).map_err(|error| error.to_string())?;
-            fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
-        }
-        let difference = trace.difference(&again, self.tolerance);
-        if json_output {
-            println!(
-                "{}",
-                serde_json::json!({
-                    "trace": label,
-                    "reproduced": difference.is_none(),
-                    "entries": again.entries.len(),
-                    "difference": difference,
-                })
-            );
-        } else {
-            match &difference {
-                None => println!(
-                    "{label}: reproduced: {} components, {} signals, {} entries{}",
-                    again.components.len(),
-                    again.signals.len(),
-                    again.entries.len(),
-                    if self.tolerance > 0.0 {
-                        format!(", within {}", self.tolerance)
-                    } else {
-                        ", exactly".into()
-                    }
-                ),
-                Some(difference) => println!("{label}: NOT reproduced: {difference}"),
-            }
-            if let Some(path) = out {
+/// Run one of the binding commands. `Ok(false)` when the model has
+/// diagnostics, a requirement failed, or a rerun was not reproduced.
+pub(super) fn run(arguments: &Arguments, options: &super::Options) -> Result<bool, String> {
+    let selected = load(arguments, &options.files)?;
+    let (out, json_output) = (options.out.as_deref(), options.json);
+    let print = |text: &str| -> Result<(), String> {
+        match out {
+            Some(path) => {
+                write(path, text)?;
                 println!("wrote {}", path.display());
             }
+            None => print!("{text}"),
         }
-        Ok(difference.is_none())
+        Ok(())
+    };
+    // A binding's own file is printed as it reads, which needs no model.
+    if let (Action::Compose, Source::File(_, text)) = (arguments.action, &selected.source) {
+        let binding = Binding::parse(text).map_err(|error| error.to_string())?;
+        print(&binding.to_string())?;
+        return Ok(true);
     }
-
-    pub(super) fn run(
-        &self,
-        model: &Model,
-        out: Option<&Path>,
-        json_output: bool,
-    ) -> Result<bool, String> {
-        let evaluator =
-            Evaluator::new(model, EvalMode::ModelLevel).map_err(|error| error.to_string())?;
-        let (label, mut binding) = match &self.source {
-            Source::Trace(path, trace) => {
-                return self.rerun(path, trace, model, &evaluator, out, json_output);
-            }
-            Source::File(path, binding) => (path.display().to_string(), (**binding).clone()),
-            Source::Model(root) => {
-                let binding = evaluator
-                    .resolve_target(root)
-                    .and_then(|root| evaluator.compose(root))
-                    .map_err(|error| format!("{root}: {error}"))?;
-                (format!("{}.bind", binding.name), binding)
-            }
-        };
-        if self.action == Action::Compose {
-            let text = binding.to_string();
-            match out {
-                Some(path) => {
-                    fs::write(path, &text)
-                        .map_err(|error| format!("{}: {error}", path.display()))?;
-                    println!("wrote {}", path.display());
-                }
-                None => print!("{text}"),
-            }
-            return Ok(true);
+    let mut analysed = client::analysed(options)?;
+    if !analysed.printed(json_output) {
+        return Ok(false);
+    }
+    if let (Action::Compose, Source::Model(root)) = (arguments.action, &selected.source) {
+        let composed = analysed
+            .ask("execution/compose", json!({"target": root}))
+            .map_err(|error| format!("{root}: {error}"))?;
+        print(word(&composed, "text"))?;
+        return Ok(true);
+    }
+    let mut params = json!({"path": selected.place});
+    match (&selected.catalog, selected.named) {
+        (Some((name, text)), true) => params["catalog"] = json!({"path": name, "text": text}),
+        (Some((name, text)), false) => params["catalogs"] = json!({name: text}),
+        (None, _) => {}
+    }
+    match &selected.source {
+        Source::File(_, text) => params["binding"] = json!(text),
+        Source::Model(root) => params["root"] = json!(root),
+        Source::Trace(_, trace) => params["recorded"] = trace.clone(),
+    }
+    // The host was told whole paths; a person is told the path they gave.
+    let shown = |error: String| match &selected.source {
+        Source::File(path, _) => error.replace(&selected.place, &path.to_string_lossy()),
+        Source::Model(_) => error,
+        Source::Trace(path, _) => format!("{}: {error}", path.display()),
+    };
+    let prepared = analysed.ask("engine/prepare", params).map_err(shown)?;
+    if let Source::Trace(path, _) = &selected.source {
+        let mut params = json!({"prepared": prepared});
+        if let Some(tolerance) = selected.tolerance {
+            params["tolerance"] = json!(tolerance);
         }
-        let units = binding_units();
-        // Names are kept for matching variables; the binding carries keys on.
-        let names = binding
-            .participants
-            .iter()
-            .map(|participant| participant.element.clone())
-            .collect::<Vec<_>>();
-        binding
-            .resolve_elements(|name| key_of(model, &evaluator, name))
-            .map_err(|error| format!("{label}: {error}"))?;
-        let stated = binding
-            .until(&units, NANOS_PER_TICK)
-            .map_err(|error| format!("{label}: {error}"))?;
-        let until = self.until_ms.or(stated).ok_or_else(|| {
+        let again = analysed.ask("engine/run", params).map_err(shown)?;
+        return rerun(path, &again, &selected, out, json_output);
+    }
+    let name = word(&prepared, "name");
+    let label = match &selected.source {
+        Source::File(path, _) => path.display().to_string(),
+        _ => word(&prepared, "label").to_owned(),
+    };
+    let until = selected
+        .until_ms
+        .or(prepared["untilMs"].as_u64())
+        .ok_or_else(|| {
             format!("{label}: give --until SECONDS, or state `run until` in the binding")
         })?;
-        // A binding with no cases is one run under its own name.
-        let whole = [Case {
-            name: binding.name.clone(),
-            overrides: Vec::new(),
-            line: 0,
-        }];
-        let cases = if binding.study.cases.is_empty() {
-            &whole[..]
-        } else {
-            &binding.study.cases[..]
-        };
-        let several = cases.len() > 1;
-        let mut reports = Vec::new();
-        for case in cases {
-            let participants =
-                self.participants(&binding, &names, case, &label, model, &evaluator)?;
-            let located = |error: String| format!("{label}: {error}");
-            let descriptors = binding_host::descriptors(&participants, &units)
-                .map_err(|error| located(error.to_string()))?;
-            let study = binding
-                .study
-                .resolve(
-                    &binding.name,
-                    &descriptors.iter().collect::<Vec<_>>(),
-                    &units,
-                    NANOS_PER_TICK,
-                )
-                .map_err(|error| located(error.to_string()))?;
-            let trace =
-                binding_host::run(&binding, participants, &units, NANOS_PER_TICK, until, case)
-                    .map_err(|error| located(error.to_string()))?;
-            let report = study.judge(&case.name, &trace);
-
-            let text = serde_json::to_string(&trace).map_err(|error| error.to_string())?;
-            // With several cases each trace is written beside the name given.
-            let written = out.map(|path| {
-                if several {
-                    let stem = path
-                        .file_stem()
-                        .and_then(|stem| stem.to_str())
-                        .unwrap_or("trace");
-                    let stem = stem.strip_suffix(".trace").unwrap_or(stem);
-                    path.with_file_name(format!("{stem}-{}.trace.json", case.name))
-                } else {
-                    path.to_path_buf()
-                }
-            });
-            if let Some(path) = &written {
-                if let Some(parent) = path
-                    .parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                {
-                    fs::create_dir_all(parent)
-                        .map_err(|error| format!("{}: {error}", parent.display()))?;
-                }
-                fs::write(path, &text).map_err(|error| format!("{}: {error}", path.display()))?;
-            }
-            if !json_output {
-                println!(
-                    "{}{}: ran {} s with {} components, {} signals, {} entries",
-                    binding.name,
-                    if several {
-                        format!(" [{}]", case.name)
-                    } else {
-                        String::new()
-                    },
-                    until as f64 / 1000.0,
-                    trace.components.len(),
-                    trace.signals.len(),
-                    trace.entries.len()
-                );
-                for entry in &trace.entries {
-                    let kind = match entry.kind {
-                        EntryKind::EventDelivered => "delivered",
-                        EntryKind::InputRejected => "rejected",
-                        EntryKind::EventEmitted => "recorded ",
-                        _ => continue,
-                    };
-                    let cause = entry.cause.as_ref();
-                    let link = if entry.kind == EntryKind::EventEmitted {
-                        "at"
-                    } else {
-                        "to"
-                    };
-                    println!(
-                        "  {:>9.3} s  {kind} {} {link} {}  rule {}  cause {}",
-                        entry.time as f64 / 1000.0,
-                        entry.label,
-                        entry.component.as_deref().unwrap_or("?"),
-                        cause.and_then(|cause| cause.rule.as_deref()).unwrap_or("-"),
-                        // The element key is not meant to be read; the engine's
-                        // own name for the cause is.
-                        cause
-                            .and_then(|cause| cause.label.as_deref())
-                            .unwrap_or("-"),
-                    );
-                }
-                for measure in &report.measures {
-                    println!(
-                        "  measure {} is {}",
-                        measure.name,
-                        found(measure.value, measure.unit.as_deref())
-                    );
-                }
-                for result in &report.requirements {
-                    println!(
-                        "  {} {}, found {}",
-                        match result.verdict {
-                            Verdict::Pass => "pass   ",
-                            Verdict::Fail => "FAIL   ",
-                            Verdict::Unknown => "unknown",
-                        },
-                        statement(result),
-                        found(result.value, result.unit.as_deref())
-                    );
-                }
-                if let Some(path) = &written {
-                    println!("wrote {}", path.display());
-                }
-            } else if out.is_none() && binding.study.requirements.is_empty() && !several {
-                println!("{text}");
-            }
-            reports.push(report);
+    // A binding with no cases is one run under its own name.
+    let cases: Vec<Option<&str>> = match list(&prepared, "cases") {
+        [] => vec![None],
+        cases => cases.iter().map(Value::as_str).collect(),
+    };
+    let several = cases.len() > 1;
+    let mut reports = Vec::new();
+    for case in cases {
+        let mut params = json!({"prepared": prepared, "untilMs": until});
+        if let Some(case) = case {
+            params["case"] = json!(case);
         }
-        let judged = !binding.study.requirements.is_empty();
-        if json_output && (judged || several) {
-            println!(
-                "{}",
-                serde_json::to_string(&reports).map_err(|error| error.to_string())?
-            );
-        }
-        if let Some(path) = &self.report {
-            let text = if path.extension().is_some_and(|extension| extension == "xml") {
-                junit(&binding.name, &reports)
+        let mut ran = analysed.ask("engine/run", params).map_err(shown)?;
+        let (trace, report) = (ran["trace"].take(), ran["report"].take());
+        let text = written_trace(&trace)?;
+        // With several cases each trace is written beside the name given.
+        let written = out.map(|path| {
+            if several {
+                let stem = path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or("trace");
+                let stem = stem.strip_suffix(".trace").unwrap_or(stem);
+                path.with_file_name(format!("{stem}-{}.trace.json", word(&report, "case")))
             } else {
-                serde_json::to_string_pretty(&reports).map_err(|error| error.to_string())?
-            };
-            fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
-            if !json_output {
+                path.to_path_buf()
+            }
+        });
+        if let Some(path) = &written {
+            write(path, &text)?;
+        }
+        if !json_output {
+            println!(
+                "{name}{}: ran {} s with {} components, {} signals, {} entries",
+                if several {
+                    format!(" [{}]", word(&report, "case"))
+                } else {
+                    String::new()
+                },
+                until as f64 / 1000.0,
+                list(&trace, "components").len(),
+                list(&trace, "signals").len(),
+                list(&trace, "entries").len()
+            );
+            for entry in list(&trace, "entries") {
+                let (kind, link) = match word(entry, "kind") {
+                    "event_delivered" => ("delivered", "to"),
+                    "input_rejected" => ("rejected", "to"),
+                    "event_emitted" => ("recorded ", "at"),
+                    _ => continue,
+                };
+                let cause = &entry["cause"];
+                println!(
+                    "  {:>9.3} s  {kind} {} {link} {}  rule {}  cause {}",
+                    entry["time"].as_f64().unwrap_or(0.0) / 1000.0,
+                    word(entry, "label"),
+                    entry["component"].as_str().unwrap_or("?"),
+                    cause["rule"].as_str().unwrap_or("-"),
+                    // The element key is not meant to be read; the engine's
+                    // own name for the cause is.
+                    cause["label"].as_str().unwrap_or("-"),
+                );
+            }
+            for measure in list(&report, "measures") {
+                println!(
+                    "  measure {} is {}",
+                    word(measure, "name"),
+                    found(&measure["value"], &measure["unit"])
+                );
+            }
+            for result in list(&report, "requirements") {
+                println!(
+                    "  {} {}, found {}",
+                    match word(result, "verdict") {
+                        "pass" => "pass   ",
+                        "fail" => "FAIL   ",
+                        _ => "unknown",
+                    },
+                    statement(result),
+                    found(&result["value"], &result["unit"])
+                );
+            }
+            if let Some(path) = &written {
                 println!("wrote {}", path.display());
             }
+        } else if out.is_none() && prepared["requirements"] == 0 && !several {
+            println!("{text}");
         }
-        if self.action == Action::Verify && !judged {
-            return Err(format!(
-                "{label}: there is nothing to verify: no requirement is stated"
-            ));
-        }
-        // A failed requirement fails the command. `verify` also fails on one
-        // the run did not settle, since passing must mean every one held.
-        let strict = self.action == Action::Verify;
-        Ok(reports.iter().all(|report| match report.verdict {
-            Verdict::Pass => true,
-            Verdict::Unknown => !strict,
-            Verdict::Fail => false,
-        }))
+        reports.push(report);
     }
+    let judged = prepared["requirements"] != 0;
+    if json_output && (judged || several) {
+        println!(
+            "{}",
+            serde_json::to_string(&reports).map_err(|error| error.to_string())?
+        );
+    }
+    if let Some(path) = &arguments.report {
+        let text = if path.extension().is_some_and(|extension| extension == "xml") {
+            junit(name, &reports)
+        } else {
+            serde_json::to_string_pretty(&reports).map_err(|error| error.to_string())?
+        };
+        fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
+        if !json_output {
+            println!("wrote {}", path.display());
+        }
+    }
+    if arguments.action == Action::Verify && !judged {
+        return Err(format!(
+            "{label}: there is nothing to verify: no requirement is stated"
+        ));
+    }
+    // A failed requirement fails the command. `verify` also fails on one
+    // the run did not settle, since passing must mean every one held.
+    let strict = arguments.action == Action::Verify;
+    Ok(reports.iter().all(|report| match word(report, "verdict") {
+        "pass" => true,
+        "fail" => false,
+        _ => !strict,
+    }))
+}
+
+/// Print whether a trace was reproduced, and write the new one.
+fn rerun(
+    path: &Path,
+    again: &Value,
+    selected: &Selected,
+    out: Option<&Path>,
+    json_output: bool,
+) -> Result<bool, String> {
+    let label = path.display().to_string();
+    let (new, difference) = (&again["trace"], &again["difference"]);
+    if let Some(path) = out {
+        write(path, &written_trace(new)?)?;
+    }
+    if json_output {
+        println!(
+            "{}",
+            json!({
+                "trace": label,
+                "reproduced": again["reproduced"],
+                "entries": list(new, "entries").len(),
+                "difference": difference,
+            })
+        );
+    } else {
+        match difference.as_str() {
+            None => println!(
+                "{label}: reproduced: {} components, {} signals, {} entries{}",
+                list(new, "components").len(),
+                list(new, "signals").len(),
+                list(new, "entries").len(),
+                match selected.tolerance {
+                    Some(tolerance) if tolerance > 0.0 => format!(", within {tolerance}"),
+                    _ => ", exactly".into(),
+                }
+            ),
+            Some(difference) => println!("{label}: NOT reproduced: {difference}"),
+        }
+        if let Some(path) = out {
+            println!("wrote {}", path.display());
+        }
+    }
+    Ok(again["reproduced"] == true)
 }
 
 #[cfg(test)]
@@ -863,7 +706,13 @@ mod tests {
             &[],
         )?;
         assert_eq!(selected.until_ms, Some(2500));
-        assert!(selected.catalog.fmus.is_empty());
+        assert!(selected.catalog.is_none());
+        // The host is told the whole path, with `/` between folders.
+        assert!(
+            selected.place.ends_with("-good/Test.bind"),
+            "{}",
+            selected.place
+        );
         // The duration may also come from the binding.
         assert_eq!(
             load(&arguments(&[("--binding", &path)])?, &[])?.until_ms,
@@ -886,48 +735,64 @@ mod tests {
     }
 
     #[test]
-    fn a_catalog_beside_the_binding_or_the_model_names_its_components() -> Result<(), String> {
+    fn the_nearest_catalog_beside_the_binding_or_the_model_or_above_is_read() -> Result<(), String>
+    {
         let binding = written("catalog", BINDING)?;
         let catalog = binding.with_file_name("catalog.json");
-        fs::write(
-            &catalog,
-            r#"{"components": {"A": {"engine": "fmi.cs@3", "file": "A.fmu", "units": {"x": "1"},
-                "crossings": [{"signal": "x", "below": "limit", "indicator": "low"}]}},
-                "fmus": {"B": {"file": "B.fmu"}}}"#,
-        )
-        .map_err(|error| error.to_string())?;
+        fs::write(&catalog, r#"{"components": {"A": {"file": "A.fmu"}}}"#)
+            .map_err(|error| error.to_string())?;
         let selected = load(
             &arguments(&[("--binding", &binding.to_string_lossy())])?,
             &[],
         )?;
-        let entry = selected.catalog.fmu("catalog:A")?;
-        assert_eq!(
-            (entry.file.as_str(), entry.engine.as_deref()),
-            ("A.fmu", Some("fmi.cs@3"))
-        );
-        assert_eq!(entry.bridge_arguments(), ["--crossing", "x:limit:low"]);
-        assert_eq!(selected.catalog.fmu("catalog:B")?.file, "B.fmu");
-        assert_eq!(
-            selected.catalog_dir,
-            catalog.parent().unwrap_or(Path::new("."))
-        );
-        // Generated from the model, the catalog is looked for beside the model.
+        let (found, text) = selected.catalog.ok_or("the catalog beside the binding")?;
+        assert_eq!(found, name(&catalog)?);
+        assert!(text.contains("A.fmu") && !selected.named);
+        // Generated from the model, the catalog is looked for beside the
+        // model, and in the folders above it.
         let model = binding.with_file_name("model.sysml");
         let generated = load(&arguments(&[("--root", "P::Station")])?, &[model])?;
-        assert!(generated.catalog.fmu("catalog:A").is_ok());
-        // Running it needs a Python with FMPy, and says so.
-        let missing = Selected {
+        assert_eq!(generated.catalog.map(|(name, _)| name), Some(found.clone()));
+        let below = binding.with_file_name("parts").join("deep").join("m.sysml");
+        let generated = load(&arguments(&[("--root", "P::Station")])?, &[below])?;
+        assert_eq!(generated.catalog.map(|(name, _)| name), Some(found));
+        // A catalog that is named is the one used, and is read at once.
+        let other = binding.with_file_name("other.json");
+        fs::write(&other, "{").map_err(|error| error.to_string())?;
+        let named = load(
+            &arguments(&[
+                ("--binding", &binding.to_string_lossy()),
+                ("--catalog", &other.to_string_lossy()),
+            ])?,
+            &[],
+        );
+        assert!(named.is_err_and(|error| error.contains("other.json: ")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_component_needs_a_python_with_fmpy_and_its_file() -> Result<(), String> {
+        let dir = written("runner", BINDING)?;
+        let component = json!({"id": "a", "file": "A.fmu", "nanosPerTick": 1_000_000,
+            "catalog": name(&dir.with_file_name("catalog.json"))?,
+            "arguments": [], "build": "run make"});
+        let none = Fmpy {
             python: None,
-            ..selected
+            running: RefCell::default(),
+            started: Cell::new(0),
         };
-        let Source::File(_, read) = &missing.source else {
-            return Err("read from a file".into());
-        };
-        let error = missing
-            .component(&read.participants[0], &Values::new())
-            .err()
-            .ok_or("no Python was given")?;
+        let error = none.start(&component).err().ok_or("no Python was given")?;
         assert!(error.contains("--fmu-python"), "{error}");
+        let some = Fmpy {
+            python: Some("python-that-is-not-run".into()),
+            ..none
+        };
+        let error = some.start(&component).err().ok_or("there is no file")?;
+        assert!(
+            error.ends_with("A.fmu: FMU file not found. To build it: run make"),
+            "{error}"
+        );
+        assert!(some.call(1, &json!({})).is_err());
         Ok(())
     }
 
@@ -945,15 +810,8 @@ mod tests {
         arguments.set("--recorded", trace.to_string_lossy().into_owned())?;
         arguments.set("--tolerance", "1e-9".into())?;
         let selected = load(&arguments, &[])?;
-        assert_eq!(selected.tolerance, 1e-9);
-        // A trace that carries no plan cannot be run again, and says so.
-        let Source::Trace(_, read) = &selected.source else {
-            return Err("read from a trace".into());
-        };
-        let refused = binding_host::locked_plan(read)
-            .err()
-            .ok_or("no plan to run")?;
-        assert!(refused.to_string().contains("does not carry the plan"));
+        assert_eq!(selected.tolerance, Some(1e-9));
+        assert!(matches!(selected.source, Source::Trace(..)));
         arguments.tolerance = Some("2".into());
         assert!(load(&arguments, &[]).is_err());
         fs::write(&trace, "{}").map_err(|error| error.to_string())?;
@@ -965,29 +823,24 @@ mod tests {
 
     #[test]
     fn a_report_for_ci_fails_what_did_not_pass() {
-        use intersect_run::study::RequirementResult;
-        let result = |verdict, value| RequirementResult {
-            id: "Study.bind:24".into(),
-            measure: "reserveSeconds".into(),
-            comparison: Comparison::AtLeast,
-            limit: 300.0,
-            value,
-            unit: Some("s".into()),
-            verdict,
-            element: None,
-        };
-        let case = |name: &str, verdict, value| CaseReport {
-            case: name.into(),
-            measures: Vec::new(),
-            requirements: vec![result(verdict, value)],
-            verdict,
+        let case = |name: &str, verdict: &str, value: Value| {
+            json!({
+                "case": name,
+                "measures": [],
+                "requirements": [{
+                    "id": "Study.bind:24", "measure": "reserveSeconds",
+                    "comparison": "atLeast", "limit": 300.0, "value": value,
+                    "unit": "s", "verdict": verdict, "element": null,
+                }],
+                "verdict": verdict,
+            })
         };
         let report = junit(
             "Study",
             &[
-                case("baseline", Verdict::Fail, Some(242.5)),
-                case("early", Verdict::Pass, Some(317.5)),
-                case("short <run>", Verdict::Unknown, None),
+                case("baseline", "fail", json!(242.5)),
+                case("early", "pass", json!(317.5)),
+                case("short <run>", "unknown", Value::Null),
             ],
         );
         assert!(report.contains("<testsuite name=\"Study.baseline\" tests=\"1\" failures=\"1\">"));
@@ -1003,14 +856,5 @@ mod tests {
             report
                 .contains("not settled by this run: reserveSeconds at least 300 s, found no value")
         );
-    }
-
-    #[test]
-    fn the_unit_table_gives_scales_and_dimensions_as_data() {
-        let units = binding_units();
-        assert_eq!(units["%"].factor, Some(0.01));
-        assert!(units["kW"].same_dimension(&units["W"]));
-        assert!(!units["W"].same_dimension(&units["J"]));
-        assert!(units["ms"].same_dimension(&units["s"]));
     }
 }

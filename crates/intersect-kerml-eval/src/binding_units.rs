@@ -34,3 +34,17 @@ pub fn binding_units() -> BTreeMap<String, Unit> {
     .into_iter()
     .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_unit_table_gives_scales_and_dimensions_as_data() {
+        let units = binding_units();
+        assert_eq!(units["%"].factor, Some(0.01));
+        assert!(units["kW"].same_dimension(&units["W"]));
+        assert!(!units["W"].same_dimension(&units["J"]));
+        assert!(units["ms"].same_dimension(&units["s"]));
+    }
+}

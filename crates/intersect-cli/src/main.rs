@@ -1,10 +1,11 @@
 //! Handwritten host (not generated): the `intersect` command.
 //!
-//! A client of the language host (`intersect_kerml_ide`), the one the editors
-//! and the Workbench use. `check`, `info`, `eval`, `analyze` and `export` to
-//! JSON or an archive read the user's files, ask the host and print what it
-//! answers; `operations` and `call` reach it directly. `export --format xmi`
-//! and the commands that run a model still load it here, with
+//! A client of the run host (`intersect_kerml_run`): the language host the
+//! editors and the Workbench use, and the part that runs what it lowers.
+//! `check`, `info`, `eval`, `analyze` and `export` to JSON or an archive read
+//! the user's files, ask the host and print what it answers; `bind`, `run`,
+//! `verify` and `rerun` ask its run requests; `operations` and `call` reach
+//! it directly. Only `export --format xmi` still loads the model here, with
 //! `intersect_kerml::sysml_host`.
 //!
 //! ```text
@@ -18,7 +19,7 @@
 //! ```
 //!
 //! Options: `--json` (problems and results as JSON lines), `--timing` (phase
-//! times on stderr), and for the commands that load the model here
+//! times on stderr), and for the XMI export, which loads the model here,
 //! `--library DIR` (the library sources, when the pack has no usable library
 //! snapshot), `--read-only` (never write the pack) and `--no-library-cache`
 //! (parse the library even when the pack holds a snapshot; debug).

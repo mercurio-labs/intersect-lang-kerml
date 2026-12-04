@@ -55,8 +55,9 @@ const USAGE: &str = "usage:
   intersect verify --pack PACK --root QNAME [--report REPORT.json|.xml] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
   intersect rerun --pack PACK --recorded TRACE.json [--tolerance RELATIVE] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
 FILE is a .kerml or .sysml file or a project archive (.kpar).
-check, info, eval, analyze and export to json or kpar ask the language host, which reads
-the standard library from the pack (build it with `intersect pack build ... --library`).
+Every command but export --format xmi asks the host, which reads the standard library
+from the pack (build it with `intersect pack build ... --library`). bind, run, verify and
+rerun ask its run part; `intersect operations` lists the requests of both.
 options:
   --workspace-root DIR  name loose files as an editor that opened DIR does
                       (file:///workspace/PATH), so element keys match its diagrams
@@ -64,8 +65,7 @@ options:
                       (repeatable)
   --json              diagnostics and results as JSON lines on stdout
   --timing            phase times on stderr
-options of export --format xmi, bind, compose, run, verify and rerun, which load the model
-themselves:
+options of export --format xmi, which loads the model itself:
   --library DIR|KPAR  standard library sources (when the pack has no usable snapshot): a
                       folder, or the library archives (repeat --library for each)
   --read-only         never write the library snapshot into the pack
@@ -479,23 +479,21 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         return client::run(client::request(word, &args[1..])?);
     }
     let options = options(args)?;
-    // These ask the language host too. Only the commands that run a model,
-    // and the XMI export, still load it here.
-    match options.command {
-        Command::Check => return client::check(&options),
-        Command::Info => return client::info(&options),
-        Command::Export if options.format != Some(OutputFormat::Xmi) => {
+    // These ask the host too: the language host for what a model is, and the
+    // run part of the same host for running it. Only the XMI export still
+    // loads the model here.
+    match (options.command, &options.binding) {
+        (Command::Check, _) => return client::check(&options),
+        (Command::Info, _) => return client::info(&options),
+        (Command::Export, _) if options.format != Some(OutputFormat::Xmi) => {
             return client::export(&options);
         }
-        Command::Eval => return evaluation::run(&options),
-        Command::Analyze => return analysis::run(&options),
-        Command::Export | Command::Bind => {}
+        (Command::Eval, _) => return evaluation::run(&options),
+        (Command::Analyze, _) => return analysis::run(&options),
+        (Command::Bind, Some(binding)) => return binding::run(binding, &options),
+        (Command::Bind, None) => return Err("missing binding options".into()),
+        (Command::Export, _) => {}
     }
-    let binding = options
-        .binding
-        .as_ref()
-        .map(|binding| binding::load(binding, &options.files))
-        .transpose()?;
     let mut timer = Timer {
         enabled: options.timing,
         clock: Instant::now(),
@@ -617,17 +615,6 @@ pub fn run(args: &[String]) -> Result<bool, String> {
             &problems,
         ) && load.resolved == load.references
             && load.model.is_some();
-        if let Some(binding) = &binding
-            && clean
-        {
-            let model = load
-                .model
-                .as_ref()
-                .ok_or("binding load produced no model")?;
-            let ran = binding.run(model, options.out.as_deref(), options.json)?;
-            timer.lap("bind");
-            return Ok(ran);
-        }
         if options.command == Command::Export {
             let (Some(model), Some(out)) = (load.model.as_ref(), options.out.as_ref()) else {
                 return Err("nothing to export: the files did not load".into());

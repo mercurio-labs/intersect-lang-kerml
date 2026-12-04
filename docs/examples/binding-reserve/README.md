@@ -71,9 +71,9 @@ folder:
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 intersect bind --pack /path/to/sysml.pack --binding ReserveMeasurement.bind --until 340 \
-  --fmu-python .venv/bin/python --workspace-root . --out trace-20.json PowerManager.sysml
+  --fmu-python .venv/bin/python --out trace-20.json PowerManager.sysml
 intersect bind --pack /path/to/sysml.pack --binding EarlyReserveMeasurement.bind --until 340 \
-  --fmu-python .venv/bin/python --workspace-root . --out trace-25.json PowerManager.sysml
+  --fmu-python .venv/bin/python --out trace-25.json PowerManager.sysml
 ```
 
 Expected output:
