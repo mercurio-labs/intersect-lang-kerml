@@ -1,31 +1,50 @@
 # Native KerML and SysML Python SDK
 
 This package adds native model opening, complete stored-model inspection and
-validated source-based creation. It uses the language package's Rust engine and
-prepared standard library. The workbench and project server are independent.
+validated source-based creation. It asks the same language host as the
+Workbench and the command line: which files are a project's, the analysis, the
+element lists and each element's values are the host's answers
+([operations](../docs/operations.md)), and this package presents them as Python
+objects. Files, saving and transactions are the package's own.
+
+## Build and test in place
+
+Requires conventional CPython 3.11 or later, Rust and a native linker. From
+the language repository root, with a pack this checkout built with `--library`
+(the local gate's `target/ide-test.pack`; a path that names no file means a
+first build):
+
+```bash
+python -B tools/python_check.py target/ide-test.pack
+```
+
+This builds the pack, generates the wrappers and the compatibility manifest,
+builds the extension into the package with Cargo (`--python-out DIR
+--extension`) and runs `python/tests` against `target/python-check/python`.
+The pack tool and the extension are built under one build context
+(`tools/compiler_build.py`), which is what lets the extension load the pack;
+an extension built on its own is refused that pack. The command line's pack
+tool (`intersect pack build`) stores the host's view functions in the pack, so
+the engine starts in about three seconds instead of compiling them each time.
+The local gate runs this check.
 
 ## Build a local wheel
 
-Requires conventional CPython 3.11 or later, Rust, a native linker (MSVC build
-tools on Windows), and `maturin==1.13.3`. Install Git to fetch the public upstream
-revisions in the [Python crate manifest](../crates/intersect-kerml-python/Cargo.toml)
-when building from `develop`.
+The same build with `--wheel` in place of `--extension` runs `maturin==1.13.3`
+to make a wheel. This route was last qualified on 2026-11-11
+([verification.md](verification.md)) and has not been rerun since the build
+context and the host-backed package: treat it as unverified until it is.
 
-From the language repository root:
-
-```powershell
+```bash
 python -m pip install maturin==1.13.3
-cargo run --release --locked -p intersect-kerml --example sysml_pack -- build . target/python-release/sysml.pack --library --python-out target/python-release/python --wheel
-python -m venv target/python-smoke
-target/python-smoke/Scripts/python -m pip install --no-index --find-links target/python-release/python/wheels intersect-kerml
-target/python-smoke/Scripts/python -B -m unittest discover -s python/tests -v
+python -B tools/compiler_build.py -- run --release --locked -p intersect-cli -- pack build . target/python-release/sysml.pack --library --python-out target/python-release/python --wheel
 ```
 
-Use a fresh `--python-out` directory for each build. The command creates the
-pack, wrappers, typed modules, compatibility manifest, native extension and
-wheel. The ordinary pack-only command still works without Python or maturin.
-The native crate is excluded from the default Rust/WASM workspace. Its separate
-Cargo.lock is committed, and its dependencies do not enter the workbench build.
+Use a fresh `--python-out` directory for each build. The ordinary pack-only
+command still works without Python or maturin. The native crate is excluded
+from the default Rust/WASM workspace. Its separate Cargo.lock is committed and
+must agree with the workspace's on every package they share, which the check
+above verifies; its dependencies do not enter the workbench build.
 
 The first pack build compiles the grammars, language bindings and entire
 standard library. It is a milestone operation and can take tens of minutes.
@@ -52,6 +71,7 @@ with Engine() as engine:
     analysis = project.analyze()
     for diagnostic in analysis.diagnostics:
         print(diagnostic.severity, diagnostic.message, diagnostic.location)
+        print(diagnostic.explanation, diagnostic.hint)
     with analysis.require_model() as model:
         for part in model.elements(PartDefinition):
             print(part.declared_name, part.id, part.source_location)
@@ -62,7 +82,9 @@ with Engine() as engine:
 identities. Element queries include subtypes; standard-library and dependency
 elements are available with `include_libraries=True`. Unnamed elements and
 relationship wrappers remain accessible. `container`, `children`, `get`, and
-`is_instance` use native containment, reflection and subtype services.
+`is_instance` read the host's answer for the element. A diagnostic carries the
+engine's wording in `message` and, where the host has one, the same problem in
+the modeller's terms in `explanation` with a `hint`.
 
 Read-only generated accessors currently support strings, booleans, integers,
 enums and references, including collections. Unsupported codecs and derived or
@@ -74,11 +96,11 @@ Python keywords and names reserved by the convenience API receive a trailing
 underscore. For example, `MetadataFeature.metaclass_` addresses the native
 `metaclass` feature; the wrapper's `metaclass` property reports its element type.
 
-Snapshots retain their own native model after later analyses. IDs are scoped
-to a snapshot, not durable OMG identities. Closing a model or engine makes its
-handles fail explicitly. Close unused models to release native memory; the
-engine accepts at most 64 retained snapshots. Source positions use UTF-8 byte
-offsets with an exclusive end.
+Each model is held by a language host of its own over the one loaded pack, so
+it stays as it was after later analyses. IDs are scoped to a model, not durable
+OMG identities. Closing a model or engine makes its handles fail explicitly.
+Close unused models to release native memory; an engine keeps at most 64 models
+open. Source positions use UTF-8 byte offsets with an exclusive end.
 
 ## Create and edit
 
@@ -110,9 +132,11 @@ one. KPAR usage resolves offline through `intersect-kpar`. No network fetch,
 Rust build or cache regeneration occurs during import or model analysis.
 Archive version constraints use the upstream resolver. Standard-library version
 constraints remain unverified because the prepared pack has no project version.
-The initial host limits folders to 4,096 entries, source inputs to 256 files and
-8 MiB, dependency archives to 64 files and 8 MiB combined, and descriptors to
-1 MiB. The bounded native JSON transport also has a 16 MiB request limit.
+The host says which files of a folder are a project's and which folders are
+never part of one, and refuses a project over its limits in its own words:
+4,096 listed files, 256 sources and 8 MiB of them, 64 dependency archives and
+8 MiB of them. The bounded native JSON transport also has a 16 MiB request
+limit.
 
 `save()` checks loaded inputs for external changes. Each replacement is atomic,
 but a whole-folder save is not. Interrupted saves retain `.intersect-save-*`
@@ -135,7 +159,7 @@ match the generated artifact manifest. Checksums detect mismatches; they do not
 authenticate an artifact producer. Automated network pack installation and
 signed public release distribution are not implemented.
 
-Language state is constructed and destroyed on a dedicated native thread. Python
+The hosts are constructed and destroyed on a dedicated native thread. Python
 calls release the GIL while waiting; calls on one engine are serialized through
 a bounded queue. Engine parse/link/validation budgets still apply. Hard process
 memory/time isolation and cancellation of an in-flight native request are not

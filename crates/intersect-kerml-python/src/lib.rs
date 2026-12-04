@@ -1,6 +1,9 @@
-//! Handwritten native transport. All language/model behavior lives in the SDK.
-use base64::Engine as _;
-use intersect_kerml::sdk::{Engine as Session, Snapshot};
+//! Handwritten native transport. It loads one pack, opens a language host for
+//! each model Python keeps, and passes requests to those hosts as they are.
+//! Every answer about a project or a model is the host's.
+use intersect_kerml::sdk::python_artifacts;
+use intersect_kerml_ide::Host;
+use intersect_model::definitions::pack::LanguagePack;
 use pyo3::{exceptions::PyRuntimeError, prelude::*};
 use serde_json::{Value, json};
 use std::{
@@ -8,6 +11,9 @@ use std::{
     io::Read,
     sync::{Mutex, mpsc},
 };
+
+/// The most models one engine keeps open.
+const MODELS: usize = 64;
 
 type Reply = mpsc::Sender<Result<String, String>>;
 struct Request {
@@ -22,78 +28,69 @@ struct Engine {
     worker: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
-fn text<'a>(params: &'a Value, name: &str) -> Result<&'a str, String> {
-    params[name]
-        .as_str()
-        .ok_or_else(|| format!("Missing string argument: {name}"))
-}
-fn number(params: &Value, name: &str) -> Result<usize, String> {
-    params[name]
-        .as_u64()
-        .and_then(|v| usize::try_from(v).ok())
-        .ok_or_else(|| format!("Missing integer argument: {name}"))
+/// The pack's host, which answers what needs no model, and a host for each
+/// open model. All of them share the one loaded pack.
+struct Hosts {
+    /// What the generated Python must agree with.
+    manifest: Value,
+    pack: Host,
+    models: BTreeMap<u64, Host>,
+    opened: u64,
 }
 
-fn dispatch(
-    session: &Session,
-    snapshots: &mut BTreeMap<usize, Snapshot>,
-    next: &mut usize,
-    method: &str,
-    params: &Value,
-) -> Result<Value, String> {
-    match method {
-        "manifest" => return Ok(session.manifest.clone()),
-        "release" => {
-            snapshots.remove(&number(params, "snapshot")?);
-            return Ok(Value::Null);
-        }
-        "analyze" => {
-            if snapshots.len() >= 64 {
-                return Err("At most 64 retained model snapshots; close unused models".into());
-            }
-            let sources = serde_json::from_value(params["sources"].clone())
-                .map_err(|e| format!("Invalid source map: {e}"))?;
-            let mut archives = Vec::new();
-            if let Some(inputs) = params["archives"].as_array() {
-                for input in inputs {
-                    let bytes = base64::engine::general_purpose::STANDARD
-                        .decode(text(input, "base64")?)
-                        .map_err(|e| format!("Invalid archive encoding: {e}"))?;
-                    archives.push((text(input, "uri")?.to_owned(), bytes));
-                }
-            }
-            let mut result = session.analyze(sources, params["descriptor"].as_str(), archives)?;
-            let mut wire = serde_json::to_value(&result).map_err(|e| e.to_string())?;
-            wire["snapshot"] = match result.model.take() {
-                Some(model) => {
-                    *next = next.checked_add(1).ok_or("Snapshot counter exhausted")?;
-                    snapshots.insert(*next, model);
-                    json!(*next)
-                }
-                None => Value::Null,
-            };
-            return Ok(wire);
-        }
-        _ => {}
+impl Hosts {
+    fn load(bytes: Vec<u8>) -> Result<Self, String> {
+        let pack = LanguagePack::read(bytes).map_err(|e| e.to_string())?;
+        let manifest = python_artifacts(&pack)?.manifest;
+        let mut host = Host::default();
+        host.load_pack_for_analysis(pack.bytes().to_vec())?;
+        Ok(Self {
+            manifest,
+            pack: host,
+            models: BTreeMap::new(),
+            opened: 0,
+        })
     }
-    let model = snapshots
-        .get(&number(params, "snapshot")?)
-        .ok_or("Closed or unknown snapshot")?;
-    match method {
-        "elements" => Ok(json!(model.elements(
-            params["class"].as_str(),
-            params["include_libraries"].as_bool().unwrap_or(false),
-            number(params, "offset")?,
-            number(params, "limit")?
-        )?)),
-        "inspect" => model.inspect(text(params, "id")?),
-        "get" => model.get(text(params, "id")?, text(params, "feature")?),
-        "properties" => Ok(json!(model.stored_properties(text(params, "id")?)?)),
-        "children" => Ok(json!(model.children(text(params, "id")?)?)),
-        "is_instance" => Ok(json!(
-            model.is_instance(text(params, "id")?, text(params, "class")?)?
-        )),
-        _ => Err(format!("Unsupported SDK method: {method}")),
+
+    /// `manifest`, `open` and `release` are the transport's own. Every other
+    /// method is a host request, sent to the host `params.host` names or,
+    /// without one, to the pack's host.
+    fn dispatch(&mut self, method: &str, mut params: Value) -> Result<Value, String> {
+        let model = match &params["host"] {
+            Value::Null => None,
+            host => Some(host.as_u64().ok_or("A model is named by its number")?),
+        };
+        match method {
+            "manifest" => Ok(self.manifest.clone()),
+            "open" => {
+                if self.models.len() >= MODELS {
+                    return Err(format!(
+                        "At most {MODELS} models are open at once; close unused models"
+                    ));
+                }
+                let host = self.pack.another()?;
+                self.opened = self
+                    .opened
+                    .checked_add(1)
+                    .ok_or("Model counter exhausted")?;
+                self.models.insert(self.opened, host);
+                Ok(json!(self.opened))
+            }
+            "release" => {
+                self.models.remove(&model.ok_or("Missing model")?);
+                Ok(Value::Null)
+            }
+            _ => {
+                let host = match model {
+                    None => &mut self.pack,
+                    Some(model) => self
+                        .models
+                        .get_mut(&model)
+                        .ok_or("Closed or unknown model")?,
+                };
+                host.dispatch(json!({"method": method, "params": params["params"].take()}))
+            }
+        }
     }
 }
 
@@ -108,7 +105,7 @@ impl Engine {
                 .name("intersect-python".into())
                 .stack_size(64 * 1024 * 1024)
                 .spawn(move || {
-                    // Thread-affine session is constructed, used and dropped here.
+                    // The hosts are thread-affine: built, used and dropped here.
                     let loaded = (|| {
                         let file = std::fs::File::open(&path)
                             .map_err(|e| format!("Cannot open pack: {e}"))?;
@@ -119,35 +116,31 @@ impl Engine {
                         if bytes.len() > 512 * 1024 * 1024 {
                             return Err("Pack exceeds 512 MiB".into());
                         }
-                        Session::from_trusted_bytes(bytes)
+                        Hosts::load(bytes)
                     })();
-                    let session = match loaded {
-                        Ok(session) => {
+                    let mut hosts = match loaded {
+                        Ok(hosts) => {
                             if ready.send(Ok(())).is_err() {
                                 return;
                             }
-                            session
+                            hosts
                         }
                         Err(error) => {
                             let _ = ready.send(Err(error));
                             return;
                         }
                     };
-                    let mut snapshots = BTreeMap::new();
-                    let mut next = 0;
                     for request in receiver {
                         if request.method == "close" {
                             let _ = request.reply.send(Ok("null".into()));
                             break;
                         }
-                        let answer = dispatch(
-                            &session,
-                            &mut snapshots,
-                            &mut next,
-                            &request.method,
-                            &request.params,
-                        )
-                        .and_then(|value| serde_json::to_string(&value).map_err(|e| e.to_string()));
+                        let answer =
+                            hosts
+                                .dispatch(&request.method, request.params)
+                                .and_then(|value| {
+                                    serde_json::to_string(&value).map_err(|e| e.to_string())
+                                });
                         let _ = request.reply.send(answer);
                     }
                 })

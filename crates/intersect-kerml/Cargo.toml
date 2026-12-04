@@ -16,7 +16,6 @@ serde.workspace = true
 serde_json.workspace = true
 # Digests the KerML binding recipe source (`kerml_bindings::recipe_digest`).
 sha2.workspace = true
-intersect-kpar = { path = "../intersect-kpar" }
 semver = { version = "1.0.28", default-features = false }
 
 # Only the `sysml_pack` example uses this: the pack tool depends on this crate.

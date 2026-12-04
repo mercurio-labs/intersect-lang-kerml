@@ -112,7 +112,6 @@ name = "intersect-kerml"
 version = "0.1.0"
 dependencies = [
  "intersect-build-support",
- "intersect-kpar",
  "intersect-load",
  "intersect-model",
  "intersect-text",
@@ -123,12 +122,44 @@ dependencies = [
 ]
 
 [[package]]
-name = "intersect-kerml-python"
+name = "intersect-kerml-eval"
+version = "0.1.0"
+dependencies = [
+ "intersect-kerml",
+ "intersect-model",
+ "intersect-run",
+ "intersect-text",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "intersect-kerml-ide"
 version = "0.1.0"
 dependencies = [
  "base64",
  "intersect-kerml",
+ "intersect-kerml-eval",
+ "intersect-kpar",
+ "intersect-model",
+ "intersect-run-catalog",
+ "intersect-text",
+ "intersect-view-host",
+ "intersect-views",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "intersect-kerml-python"
+version = "0.1.0"
+dependencies = [
+ "intersect-kerml",
+ "intersect-kerml-ide",
+ "intersect-model",
  "pyo3",
+ "pyo3-build-config",
  "serde_json",
 ]
 
@@ -174,6 +205,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "intersect-run"
+version = "0.1.0-alpha.2"
+source = "git+https://github.com/mercurio-labs/intersect-run.git?rev=80ca698c01c80ad545d0f8f3b63715fabe06c99a#80ca698c01c80ad545d0f8f3b63715fabe06c99a"
+dependencies = [
+ "intersect-run-catalog",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "intersect-run-catalog"
+version = "0.1.0-alpha.2"
+source = "git+https://github.com/mercurio-labs/intersect-run.git?rev=80ca698c01c80ad545d0f8f3b63715fabe06c99a#80ca698c01c80ad545d0f8f3b63715fabe06c99a"
+
+[[package]]
 name = "intersect-text"
 version = "0.1.0-alpha.2"
 source = "git+https://github.com/mercurio-labs/intersect-text.git?rev=1de53b6a4b7746b5323a2fb633ec72fab7ad913a#1de53b6a4b7746b5323a2fb633ec72fab7ad913a"
@@ -187,25 +234,61 @@ dependencies = [
 ]
 
 [[package]]
+name = "intersect-view-engine"
+version = "0.0.0"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=a41cbe512bf13cb32dba974414619ce0b039ea4f#a41cbe512bf13cb32dba974414619ce0b039ea4f"
+dependencies = [
+ "intersect-views",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "intersect-view-host"
+version = "0.0.0"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=a41cbe512bf13cb32dba974414619ce0b039ea4f#a41cbe512bf13cb32dba974414619ce0b039ea4f"
+dependencies = [
+ "intersect-build-support",
+ "intersect-load",
+ "intersect-model",
+ "intersect-text",
+ "intersect-view-engine",
+ "intersect-views",
+ "self_cell",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "intersect-views"
+version = "0.0.0"
+source = "git+https://github.com/mercurio-labs/intersect-views.git?rev=a41cbe512bf13cb32dba974414619ce0b039ea4f#a41cbe512bf13cb32dba974414619ce0b039ea4f"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "iri-string"
-version = "0.7.14"
+version = "0.7.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1663ee7d8cf2900cc1414b1e1eec9f348d6eaa3bcab07579f4726a4b8499f447"
+checksum = "25e659a4bb38e810ebc252e53b5814ff908a8c58c2a9ce2fae1bbec24cbf4e20"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "itoa"
-version = "1.0.19"
+version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
 name = "memchr"
@@ -410,14 +493,14 @@ checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.10",
+ "syn 3.0.6",
 ]
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.151"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
 dependencies = [
  "itoa",
  "memchr",
@@ -450,9 +533,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.10"
+version = "3.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
+checksum = "8593e8e72159ed2257d083c7a454a85cbf854f37a0966d8d483aff8c8a3ebcee"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -473,9 +556,9 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "unicode-ident"
-version = "1.0.27"
+version = "1.0.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+checksum = "d245f478577f809a851594d02313b640fb437e0bb33866753cff937863096954"
 
 [[package]]
 name = "unindent"

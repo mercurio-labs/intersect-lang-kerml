@@ -13,9 +13,13 @@ crate-type = ["cdylib"]
 
 [dependencies]
 intersect-kerml = { path = "../intersect-kerml" }
+intersect-kerml-ide = { path = "../intersect-kerml-ide" }
+intersect-model = "=0.1.0-alpha.2"
 pyo3 = { version = "=0.27.2", features = ["extension-module", "abi3-py311"] }
 serde_json = "1"
-base64 = "0.22"
+
+[build-dependencies]
+pyo3-build-config = "=0.27.2"
 
 [profile.release]
 opt-level = 3

@@ -34,6 +34,7 @@ mod completion;
 #[cfg(feature = "components")]
 mod components;
 mod editing;
+mod elements;
 mod evaluation;
 mod execution;
 mod explain;
@@ -308,6 +309,31 @@ impl Host {
         Ok(result)
     }
 
+    /// Another host over the pack this one loaded, with a project, a model
+    /// and documents of its own. The library and the definition are shared
+    /// and the view functions are copied, so nothing is read or compiled
+    /// again. A client that keeps several models open keeps one such host
+    /// for each.
+    pub fn another(&self) -> Result<Host, String> {
+        let (Some(loaded), Some(first)) = (&self.loaded, &self.views) else {
+            return Err("No language pack is loaded".into());
+        };
+        loaded
+            .saved_view_functions
+            .set(Some(Ok(first.saved_view_functions())));
+        let mut host = Host::default();
+        let project = Rc::new(RefCell::new(view_loading::ProjectEnvironment::default()));
+        let (views, view_presentation_fingerprint, shipped_view_presentation_fingerprints) =
+            views::host(loaded.clone(), project.clone(), host.view_left_out.clone())?;
+        host.view_functions = self.view_functions.clone();
+        host.loaded = Some(loaded.clone());
+        host.views = Some(views);
+        host.view_presentation_fingerprint = view_presentation_fingerprint;
+        host.shipped_view_presentation_fingerprints = shipped_view_presentation_fingerprints;
+        host.project = project;
+        Ok(host)
+    }
+
     pub fn dispatch(&mut self, request: Value) -> Result<Value, String> {
         use catalog::Method;
         let requested = request["method"]
@@ -404,30 +430,8 @@ impl Host {
                     Err(format!("Invalid workspace request: {error}"))
                 }
             },
-            Method::IntersectInspect => {
-                let id = params["id"].as_str().ok_or("Missing element id")?;
-                let model = self.model()?;
-                let object = model
-                    .lookup(id)
-                    .ok_or("Element no longer exists in the current model")?;
-                let materialized = model
-                    .metamodel()
-                    .class_info(object.class())
-                    .ok_or("Missing class metadata")?;
-                let values: BTreeMap<_, _> = materialized
-                    .stored
-                    .iter()
-                    .filter_map(|f| {
-                        object
-                            .get(*f)
-                            .map(|v| (model.metamodel().feature_name(*f), value_json(model, v)))
-                    })
-                    .collect();
-                Ok(
-                    json!({"id":id,"class":object.class_key(),"resource":object.resource(),
-                    "range":self.range(object),"values":values,"revision":self.revision}),
-                )
-            }
+            Method::IntersectInspect => self.inspect(params),
+            Method::ModelElements => self.elements(params),
             Method::IntersectSource => {
                 let uri = params["uri"].as_str().ok_or("Missing source URI")?;
                 let text = self

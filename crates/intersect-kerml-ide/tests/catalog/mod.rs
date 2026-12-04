@@ -31,7 +31,7 @@ fn a_host_without_a_pack_lists_what_it_answers() -> Result<(), String> {
 #[test]
 fn a_request_that_is_not_listed_is_refused() {
     let mut host = Host::default();
-    for name in ["model/elements", "views/invented", "host/unknown"] {
+    for name in ["model/invented", "views/invented", "host/unknown"] {
         assert_eq!(request(&mut host, name).err(), unsupported(name));
     }
 }

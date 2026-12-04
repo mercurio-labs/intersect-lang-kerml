@@ -174,7 +174,7 @@ const PROBES: [&str; 2] = [
 ];
 const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
 const USAGE: &str = "usage (after `intersect pack`, or after the name of a host's own pack binary):
-  build ROOT OUT.pack [--previous OLD.pack] [--library] [--python-out DIR] [--wheel]
+  build ROOT OUT.pack [--previous OLD.pack] [--library] [--python-out DIR [--extension | --wheel]]
   host-pack PACK OUT.pack
   dump-json PACK [OUT.json]
   check ROOT PACK --mode host-cache|revalidate|recompile [--workers N]
@@ -201,7 +201,7 @@ enum Command {
         previous: Option<PathBuf>,
         library: bool,
         python: Option<PathBuf>,
-        wheel: bool,
+        native: python_package::Native,
     },
     CheckLibrary {
         root: PathBuf,
@@ -229,18 +229,25 @@ fn parse_args(args: &[String]) -> Option<Command> {
     match words.as_slice() {
         ["build", root, out, rest @ ..] => {
             let (mut previous, mut library) = (None, false);
-            let (mut python, mut wheel) = (None, false);
+            let (mut python, mut native) = (None, python_package::Native::None);
             let mut rest = rest.iter();
             while let Some(word) = rest.next() {
                 match *word {
                     "--previous" => previous = Some(PathBuf::from(rest.next()?)),
                     "--library" => library = true,
                     "--python-out" => python = Some(PathBuf::from(rest.next()?)),
-                    "--wheel" => wheel = true,
+                    "--extension" if native == python_package::Native::None => {
+                        native = python_package::Native::Extension
+                    }
+                    "--wheel" if native == python_package::Native::None => {
+                        native = python_package::Native::Wheel
+                    }
                     _ => return None,
                 }
             }
-            if (wheel && python.is_none()) || (python.is_some() && !library) {
+            if (native != python_package::Native::None && python.is_none())
+                || (python.is_some() && !library)
+            {
                 return None;
             }
             Some(Command::Build {
@@ -249,7 +256,7 @@ fn parse_args(args: &[String]) -> Option<Command> {
                 previous,
                 library,
                 python,
-                wheel,
+                native,
             })
         }
         ["check-library", root, pack, rest @ ..] => {
@@ -316,6 +323,16 @@ pub fn main() -> ExitCode {
 /// `check-library`, with its arguments. Returns 2 for a usage error and 1
 /// when the command fails.
 pub fn run_args(args: &[String]) -> ExitCode {
+    run_args_finishing(args, Ok)
+}
+
+/// A last step over the bytes of a pack built with its library, before the
+/// pack is written or packaged: what only the tool's own host can add.
+pub type Finish = fn(Vec<u8>) -> Result<Vec<u8>, String>;
+
+/// `run_args` with a last step for a library pack. The command line stores
+/// its host's view functions this way.
+pub fn run_args_finishing(args: &[String], finish: Finish) -> ExitCode {
     let Some(command) = parse_args(args) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
@@ -324,7 +341,7 @@ pub fn run_args(args: &[String]) -> ExitCode {
         std::thread::Builder::new()
             .name("sysml-pack".into())
             .stack_size(WORKER_STACK_BYTES)
-            .spawn_scoped(scope, || run(&command))
+            .spawn_scoped(scope, || run(&command, finish))
             .map_err(|error| format!("Cannot start the pack worker: {error}"))?
             .join()
             .map_err(|_| "Pack worker panicked".to_owned())?
@@ -338,7 +355,7 @@ pub fn run_args(args: &[String]) -> ExitCode {
     }
 }
 
-fn run(command: &Command) -> Result<(), String> {
+fn run(command: &Command, finish: Finish) -> Result<(), String> {
     match command {
         Command::Build {
             root,
@@ -346,14 +363,15 @@ fn run(command: &Command) -> Result<(), String> {
             previous,
             library,
             python,
-            wheel,
+            native,
         } => build(
             root,
             out,
             previous.as_deref(),
             *library,
             python.as_deref(),
-            *wheel,
+            *native,
+            finish,
         ),
         Command::CheckLibrary { root, pack, user } => check_library(root, pack, user),
         Command::HostPack { pack, out } => host_pack(pack, out),
@@ -506,7 +524,8 @@ fn build(
     previous: Option<&Path>,
     library: bool,
     python: Option<&Path>,
-    wheel: bool,
+    native: python_package::Native,
+    finish: Finish,
 ) -> Result<(), String> {
     // A release gets a new output location, preventing mixed old/new artifacts.
     if python.is_some_and(Path::exists) {
@@ -589,6 +608,7 @@ fn build(
     } else {
         bytes
     };
+    let bytes = if library { finish(bytes)? } else { bytes };
     let clock = Instant::now();
     if python.is_some() {
         let checkpoint = out.with_extension("build-cache.pack");
@@ -596,7 +616,7 @@ fn build(
         println!("recoverable pack checkpoint: {}", checkpoint.display());
     }
     let package = python
-        .map(|output| python_package::stage(root, output, &bytes, wheel))
+        .map(|output| python_package::stage(root, output, &bytes, native))
         .transpose()?;
     write_atomic(out, &bytes)?;
     if let Some((stage, output)) = package {

@@ -84,6 +84,14 @@ const EVALUATION_EXPRESSION: &str = object!(
     r#""text": {"type": "string", "maxLength": 65536}"#,
     evaluation_settings!()
 );
+const MODEL_ELEMENTS: &str = object!(
+    r#"["revision"]"#,
+    revision!(),
+    r#""class": {"type": "string"}"#,
+    r#""scope": {"enum": ["project", "dependencies", "all"]}"#,
+    r#""offset": {"type": "integer", "minimum": 0}"#,
+    r#""limit": {"type": "integer", "minimum": 1, "maximum": 4096}"#
+);
 const MODEL_EXPORT: &str = object!(
     r#"["revision", "format"]"#,
     revision!(),
@@ -218,9 +226,13 @@ sysml_requests! {
     Initialize, "initialize", Read, Preview, Nothing, None,
         "Returns the protocol version, the language identity and the editor capabilities.", None;
     IntersectInspect, "intersect/inspect", Read, Stable, Analysis, None,
-        "Returns an element's class, stored values and source range.", Some(INTERSECT_INSPECT);
+        "Returns an element's class and the classes above it, its stored values and source range, what contains it and what it contains.",
+        Some(INTERSECT_INSPECT);
     IntersectSource, "intersect/source", Read, Stable, Language, None,
         "Returns the text of a project, dependency or library source.", Some(INTERSECT_SOURCE);
+    ModelElements, "model/elements", Read, Preview, Analysis, None,
+        "Lists the elements of a class and its subclasses a page at a time: the project's own, those of what it uses as well, or the standard library's too.",
+        Some(MODEL_ELEMENTS);
     ModelExport, "model/export", Read, Preview, Analysis, None,
         "Returns the current model's own and dependency sources as model JSON or as one project archive.",
         Some(MODEL_EXPORT);
