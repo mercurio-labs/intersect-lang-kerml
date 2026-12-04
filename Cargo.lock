@@ -237,6 +237,7 @@ dependencies = [
  "intersect-kpar",
  "intersect-model",
  "intersect-run",
+ "intersect-run-catalog",
  "intersect-text",
  "intersect-view-host",
  "intersect-views",

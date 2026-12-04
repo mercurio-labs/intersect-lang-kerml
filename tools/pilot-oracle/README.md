@@ -771,6 +771,16 @@ python -B tools/pilot-oracle/compare_eval.py --pilot-eval PILOT_EVAL.json \
   --out COMPARISON.json
 ```
 
+The native inputs are what `intersect` prints and writes, as the language
+host answers them: `NATIVE_MODEL.json` from `export --format json`, and each
+JSONL file from `eval --all --json` in that mode. Run both with
+`--workspace-root ROOT`, the root the Pilot export was given. The host then
+names each file `file:///workspace/` and its path below the root, and the
+comparison reads the path as the Pilot's resource name. Each JSONL line is
+the host's answer about one site; `native_row` reads its site, target,
+evaluability and outcome, an integer from its digits and an evaluator error
+as an exception.
+
 All three native inputs are required. `--excluded FILE.json` supplies an explicit
 array of `{resource, reason}` entries for native load failures. Producer exit
 codes and corpus coverage must also be recorded by the corpus run; an empty

@@ -360,6 +360,40 @@ class ProtocolAndBridge(unittest.TestCase):
             path.write_text('{"value": NaN}', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "Nonstandard JSON"): ce.read_jsonl(path)
 
+    def test_a_host_answer_becomes_the_row_the_comparison_reads(self):
+        site = {"id": "file:///workspace/a%20b/c.sysml#7", "uri": "file:///workspace/a%20b/c.sysml",
+                "kind": "feature-value", "context": {"id": "file:///workspace/a%20b/c.sysml#2", "name": "P::A"},
+                "range": {"start": {"line": 2, "character": 4}}, "file": "a b/c.sysml", "line": 3, "column": 5}
+        answer = {"site": site, "evaluable": True, "status": "values", "messages": [], "outcome": values(
+            {"kind": "int", "value": "9007199254740993"}, {"kind": "string", "value": "12"},
+            {"kind": "element", "class": "PartUsage", "id": "file:///workspace/a%20b/c.sysml#4"})}
+        row = ce.native_row(answer)
+        self.assertEqual(row["site"], {"expression": site["id"], "kind": "feature-value",
+            "resource": "a b/c.sysml", "target": site["context"]["id"],
+            "line": 3, "column": 5, "span": site["range"]})
+        self.assertIs(row["evaluable"], True)
+        # Integers are numbers again, strings stay strings, identities are the host's.
+        self.assertEqual(row["outcome"], values(
+            {"kind": "int", "value": 9007199254740993}, {"kind": "string", "value": "12"},
+            {"kind": "element", "class": "PartUsage", "id": "file:///workspace/a%20b/c.sysml#4"}))
+        self.assertEqual(ce.outcome_keys(row["outcome"], False, {})[0], ("int", 9007199254740993))
+        # An evaluator error is an exception with the host's message.
+        failed = ce.native_row({"site": dict(site, context={"id": None, "name": "No target frame"}),
+            "evaluable": False, "status": "error", "outcome": None, "messages": ["division by zero"]})
+        self.assertEqual(failed["outcome"], {"outcome": "exception", "message": "division by zero"})
+        self.assertIsNone(failed["site"]["target"])
+        unevaluable = ce.native_row({"site": site, "evaluable": False, "status": "not-evaluable",
+            "messages": [], "outcome": {"outcome": "not-evaluable"}})
+        self.assertEqual(unevaluable["outcome"], {"outcome": "not-evaluable"})
+        for bad in ({}, {"site": 1}, {"site": site, "status": "error", "messages": []}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError): ce.native_row(bad)
+
+    def test_the_host_names_a_project_file_below_the_workspace(self):
+        self.assertEqual(ce.resource_name("file:///workspace/a%20b/c.sysml"), "a b/c.sysml")
+        self.assertEqual(ce.resource_name("a%20b/c.sysml"), "a b/c.sysml")
+        self.assertEqual(ce.resource_name("sysml.library/Kernel%20Libraries/Base.kerml"),
+                         "sysml.library/Kernel Libraries/Base.kerml")
+
     def test_bridge_refuses_to_reimplement_private_pairing(self):
         with patch.object(ce, "compare_models", lambda p, n: {}):
             with self.assertRaisesRegex(RuntimeError, "include_pairs API is required"):

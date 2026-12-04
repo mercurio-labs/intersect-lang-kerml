@@ -33,15 +33,17 @@ a small binary of its own that calls `intersect_kerml_pack::main`.
 
 ## 2. The standard library
 
-`check` reads the standard library from the pack and never writes to the
-pack, so the pack must be built with `--library` as in step 1. A pack built
-without it is refused: "Pack has no standard library".
+`check`, `info`, `eval`, `analyze` and `export` to JSON or to an archive ask
+the language host. It reads the standard library from the pack and never
+writes to the pack, so the pack must be built with `--library` as in step 1.
+A pack built without it is refused: "Pack has no standard library".
 
-`eval`, `export` and `analyze` can still prepare the library themselves for
-such a pack. Give them `--library` once:
+`export --format xmi` and the commands that run a model (`bind`, `compose`,
+`run`, `verify`, `rerun`) still load the model themselves, and can prepare
+the library for such a pack. Give them `--library` once:
 
 ```sh
-target/release/intersect export --pack sysml.pack --format json --out out \
+target/release/intersect export --pack sysml.pack --format xmi --out out \
   --library fixtures/native-pilot/v1/sources/sysml.library model.sysml
 ```
 
@@ -101,10 +103,17 @@ target/release/intersect export --pack sysml.pack --format xmi --out out model.s
 target/release/intersect export --pack sysml.pack --format json --out out model.sysml
 ```
 
+JSON writes `out/model.json`, the Intersect model of the input files. The
+language host answers it (`model/export`), and names each file as an editor
+does, by its path below the project folder: `file:///workspace/model.sysml`.
+A model with a problem is reported and not exported.
+
 XMI writes one document per input file (`out/model.sysml.xmi`); references
-into the standard library are references to the library resources. JSON
-writes `out/model.json`, the Intersect model of the input files. For
-PartTest, the XMI document is 219 KB and the JSON model 327 KB.
+into the standard library are references to the library resources, written
+relative to the file's own path. This is the one export the host does not
+answer yet, so the command loads the model itself, and the files must be
+below the folder the command runs in. For PartTest, the XMI document is
+219 KB and the JSON model 327 KB.
 
 ## 5. Inspect a pack
 
@@ -159,9 +168,13 @@ the host answers and 2 when it refuses.
 intersect eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
 ```
 
+`eval` asks the language host: `evaluation/expression` for `--expr` and
+`evaluation/evaluate` for `--all`. It states the mode and asks for the
+evaluator's full limits, where an editor asks for shorter ones.
+
 `--expr` evaluates an expression, optionally in the context of a fully qualified
-`--target` from the input files or library. Files and the expression wrapper load
-together on the prepared library. `--all` requires files and evaluates their
+`--target` from the input files or library. The host reads the text beside the
+model of the files, which it leaves as it was. `--all` requires files and evaluates their
 feature values, result expressions and multiplicity bounds in containment order;
 nested expressions are included in their enclosing site.
 An explicit `--target` overrides each site's default evaluation context.
@@ -175,10 +188,12 @@ the Pilot's model-level evaluator supports. `--gated` applies the model-level
 remain visible in the result; `--explain` describes the reason.
 
 Results go to stdout. Text uses Pilot-style value names, with `()` for an empty
-sequence and `(not evaluable)` for an absent result. `--json` writes one JSON
-object per site with `site`, `evaluable` and `outcome` fields. `--trace` writes
-evaluation events to stderr, as JSON lines when combined with `--json`.
-Wrapper diagnostics and trace locations use the user's expression positions.
+sequence and `(not evaluable)` for an absent result. `--json` writes the
+host's answer for each site as one JSON object: `site` (with its `file`,
+`line` and `column` added), `mode`, `status`, `evaluable`, `messages`, `text`
+and `outcome`, in which an integer is a string so that none loses digits.
+`--trace` writes evaluation events to stderr, as JSON lines when combined
+with `--json`. A problem in the typed text is placed in the text as typed.
 
 Exit status is 0 when all evaluations ran, including unevaluated results;
 1 for load diagnostics; 2 for usage, host or evaluator errors (with `--all`,
@@ -360,7 +375,7 @@ the IRI's last segment, among the inputs and the `.kpar` files in each
 `--project-path` folder, and its `versionConstraint` (Semantic Versioning,
 `1.0.0` meaning `^1.0.0`) must match that archive's `version`.
 
-For `eval`, `export` and `analyze`, the standard library can come from the
+For `export --format xmi` and the commands that run a model, the standard library can come from the
 OMG archives too: repeat `--library` for each `.kpar`. Their files load as `<archive>!/<file>`, so
 the pack prepares a separate snapshot for them once.
 
@@ -383,13 +398,13 @@ give equal bytes. The format is described in
 
 | Option | Meaning |
 |---|---|
-| `--library DIR` | Standard library sources, when the pack has no usable snapshot; or `--library FILE.kpar`, repeated, for library archives. Not for `check`, which reads the library from the pack |
+| `--library DIR` | Standard library sources, when the pack has no usable snapshot; or `--library FILE.kpar`, repeated, for library archives. Only for `export --format xmi` and the commands that run a model; the others read the library from the pack |
 | `--project-path DIR` | Folder of `.kpar` files that archive inputs' `usage` resolves against (repeatable) |
 | `--project-name`, `--project-version` | Project name and version of `export --format kpar` |
-| `--read-only` | Never write the library snapshot into the pack. `check` never does |
-| `--no-library-cache` | Parse the library even when the pack holds a snapshot (debug). Not for `check` |
-| `--workspace-root DIR` | The folder that files given to `check` or `call` are named below |
-| `--json` | Problems as JSON lines |
+| `--read-only` | Never write the library snapshot into the pack. Only `export --format xmi` and the commands that run a model ever do |
+| `--no-library-cache` | Parse the library even when the pack holds a snapshot (debug). For the same commands as `--library` |
+| `--workspace-root DIR` | The folder that the files given are named below |
+| `--json` | Problems and results as JSON lines |
 | `--timing` | Phase times on stderr |
 
 ## Run a binding

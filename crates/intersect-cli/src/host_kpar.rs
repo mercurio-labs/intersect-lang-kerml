@@ -3,18 +3,13 @@
 //! `.meta.json` index check and `export --format kpar` of the `intersect`
 //! command. Archive reading, checking and writing are `intersect-kpar`'s;
 //! this module does the file I/O, the clock and the model queries.
-use super::{Origin, UserFile, resource_uri};
+use super::{UserFile, resource_uri};
 use intersect_kerml::language_pack::{KERML_SOURCE, SYSML_SOURCE};
-use intersect_kpar::{
-    ArchiveFile, ArchiveLimits, Language, Meta, Project, ProjectArchive, Usage,
-    archive::entry_uri,
-    resolve::{file_name, standard_library_iri},
-    zip::check_path,
-};
+use intersect_kpar::{ArchiveLimits, Language, ProjectArchive, archive::entry_uri};
 use intersect_model::{core::frozen::Model, definitions::library_part::LibrarySource};
 use intersect_text::Source;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -159,11 +154,6 @@ pub(super) fn read_archive_inputs(
                 .problems
                 .push(Problem::new("info", display.clone(), note.clone()));
         }
-        let origin = if archives.roots.contains(&index) {
-            Origin::Root
-        } else {
-            Origin::Dependency
-        };
         for source in &archive.sources {
             files.push(UserFile {
                 path: format!("{display}!/{}", source.entry).into(),
@@ -171,9 +161,6 @@ pub(super) fn read_archive_inputs(
                     uri: source.uri.clone(),
                     text: source.text.clone(),
                 },
-                source_map: None,
-                origin,
-                entry: Some(source.path.clone()),
             });
         }
     }
@@ -293,38 +280,6 @@ pub(super) fn check_index(model: &Model, archives: &Archives) -> Vec<Problem> {
         .collect()
 }
 
-/// The OMG standard library archives the `written` resources reference.
-fn referenced_standard_libraries(model: &Model, written: &BTreeSet<&str>) -> BTreeSet<String> {
-    let inverse = model.inverse();
-    let mut by_resource: HashMap<&str, Option<String>> = HashMap::new();
-    let mut found = BTreeSet::new();
-    for object in model.objects() {
-        let resource = object.resource();
-        if written.contains(resource) {
-            continue;
-        }
-        let Some(iri) = by_resource
-            .entry(resource)
-            .or_insert_with(|| standard_library_iri(resource))
-            .clone()
-        else {
-            continue;
-        };
-        if found.contains(&iri) {
-            continue;
-        }
-        let referenced = inverse.referrers(object.id()).iter().any(|(source, _)| {
-            model
-                .obj(*source)
-                .is_some_and(|source| written.contains(source.resource()))
-        });
-        if referenced {
-            found.insert(iri);
-        }
-    }
-    found
-}
-
 /// `seconds` since the Unix epoch as an RFC 3339 UTC date-time.
 pub(super) fn rfc3339(seconds: u64) -> String {
     let days = (seconds / 86_400) as i64;
@@ -349,7 +304,7 @@ pub(super) fn rfc3339(seconds: u64) -> String {
 
 /// The `created` time of a written archive: `SOURCE_DATE_EPOCH` when set
 /// (reproducible builds), else the clock.
-fn created() -> Result<String, String> {
+pub(super) fn created() -> Result<String, String> {
     let seconds = match std::env::var("SOURCE_DATE_EPOCH") {
         Ok(value) => value
             .trim()
@@ -363,134 +318,10 @@ fn created() -> Result<String, String> {
     Ok(rfc3339(seconds))
 }
 
-/// The archive path a loose file is written under: its relative path when
-/// that is a safe archive path, else its file name.
-fn loose_entry_path(file: &UserFile) -> String {
-    let relative = file.source.uri.replace("%20", " ");
-    if check_path(&relative).is_ok() {
-        relative
-    } else {
-        file_name(&file.source.uri)
-    }
-}
-
-/// What `export --format kpar` names the project.
-pub(super) struct ProjectName<'a> {
-    pub name: &'a str,
-    pub version: &'a str,
-}
-
-/// Write the input files (loose files and the files of the archives given
-/// on the command line, not their dependencies) as one project archive in
-/// `out`. Its `usage` keeps the input archives' usages and adds the OMG
-/// standard library archives the files reference, the Semantic Library
-/// always and the Systems Library for SysML files.
-pub(super) fn export_kpar(
-    model: &Model,
-    user: &[UserFile],
-    archives: &Archives,
-    project: ProjectName<'_>,
-    out: &Path,
-) -> Result<PathBuf, String> {
-    let written: Vec<(&UserFile, String)> = user
-        .iter()
-        .filter(|file| file.source_map.is_none())
-        .filter_map(|file| match file.origin {
-            Origin::Loose => Some((file, loose_entry_path(file))),
-            Origin::Root => file.entry.clone().map(|entry| (file, entry)),
-            Origin::Dependency => None,
-        })
-        .collect();
-    let resources: BTreeSet<&str> = written
-        .iter()
-        .map(|(file, _)| file.source.uri.as_str())
-        .collect();
-    let names = top_level_names(model, &resources);
-    let mut index = BTreeMap::new();
-    let mut by_path: Vec<&(&UserFile, String)> = written.iter().collect();
-    by_path.sort_by(|a, b| a.1.cmp(&b.1));
-    for (file, path) in by_path {
-        for name in names.get(file.source.uri.as_str()).into_iter().flatten() {
-            index
-                .entry((*name).to_owned())
-                .or_insert_with(|| path.clone());
-        }
-    }
-
-    let mut usage: Vec<Usage> = Vec::new();
-    for &root in &archives.roots {
-        for used in &archives.archives[root].project.usage {
-            if !usage.contains(used) {
-                usage.push(used.clone());
-            }
-        }
-    }
-    // Implicit specializations need not be stored references: every file
-    // depends on the KerML Semantic Library, and SysML files on the
-    // Systems Library.
-    let release = intersect_kpar::resolve::STANDARD_LIBRARY_RELEASE;
-    let mut implied = BTreeSet::new();
-    if !written.is_empty() {
-        implied.insert(format!(
-            "https://www.omg.org/spec/KerML/{release}/Semantic-Library.kpar"
-        ));
-    }
-    if written
-        .iter()
-        .any(|(_, path)| Language::of_path(path) == Some(Language::SysML))
-    {
-        implied.insert(format!(
-            "https://www.omg.org/spec/SysML/{release}/Systems-Library.kpar"
-        ));
-    }
-    implied.extend(referenced_standard_libraries(model, &resources));
-    for iri in implied {
-        if !usage.iter().any(|used| used.resource == iri) {
-            usage.push(Usage {
-                resource: iri,
-                ..Usage::default()
-            });
-        }
-    }
-    let project = Project {
-        name: project.name.to_owned(),
-        version: project.version.to_owned(),
-        usage,
-        ..Project::default()
-    };
-    let meta = Meta {
-        index,
-        created: created()?,
-        ..Meta::default()
-    };
-    let files: Vec<ArchiveFile> = written
-        .iter()
-        .map(|(file, path)| ArchiveFile {
-            path: path.clone(),
-            text: file.source.text.clone(),
-        })
-        .collect();
-    let bytes = intersect_kpar::write(&project, &meta, &files).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(out).map_err(|error| format!("{}: {error}", out.display()))?;
-    let stem: String = project
-        .name
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || "-_.".contains(c) {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    let path = out.join(format!("{stem}.kpar"));
-    super::write_atomic(&path, &bytes)?;
-    Ok(path)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use intersect_kpar::{ArchiveFile, Meta, Project, Usage};
 
     #[test]
     fn rfc3339_formats_utc_dates() {
@@ -498,29 +329,6 @@ mod tests {
         assert_eq!(rfc3339(951_782_400), "2000-02-29T00:00:00Z");
         assert_eq!(rfc3339(1_741_824_000), "2025-03-13T00:00:00Z");
         assert_eq!(rfc3339(1_794_268_799), "2026-11-09T23:59:59Z");
-    }
-
-    fn file(uri: &str) -> UserFile {
-        UserFile {
-            path: uri.into(),
-            source: Source {
-                uri: uri.into(),
-                text: String::new(),
-            },
-            source_map: None,
-            origin: Origin::Loose,
-            entry: None,
-        }
-    }
-
-    #[test]
-    fn loose_files_keep_safe_relative_paths() {
-        assert_eq!(
-            loose_entry_path(&file("models/Simple%20Tests/a.sysml")),
-            "models/Simple Tests/a.sysml"
-        );
-        assert_eq!(loose_entry_path(&file("../shared/b.sysml")), "b.sysml");
-        assert_eq!(loose_entry_path(&file("D:/abs/c.kerml")), "c.kerml");
     }
 
     #[test]
@@ -624,17 +432,12 @@ mod tests {
         let missing = read_archive_inputs(std::slice::from_ref(&app), &[]);
         let _ = std::fs::remove_dir_all(&root);
         let (files, archives) = result?;
-        let order: Vec<(&str, Origin)> = files
+        // What the archive uses is read before the archive itself.
+        let order: Vec<&str> = files
             .iter()
-            .map(|file| (file.entry.as_deref().unwrap_or(""), file.origin))
+            .filter_map(|file| file.source.uri.rsplit('/').next())
             .collect();
-        assert_eq!(
-            order,
-            [
-                ("Units.sysml", Origin::Dependency),
-                ("App.sysml", Origin::Root)
-            ]
-        );
+        assert_eq!(order, ["Units.sysml", "App.sysml"]);
         assert!(files[1].source.uri.ends_with("app.kpar!/App.sysml"));
         assert!(
             files[1]

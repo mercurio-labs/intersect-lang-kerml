@@ -13,7 +13,7 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote
 
-from compare import compare as compare_models
+from compare import compare as compare_models, resource_name
 
 
 MODES = ("model_level", "gated", "extended")
@@ -389,6 +389,37 @@ def reject_constant(value):
     raise ValueError(f"Nonstandard JSON constant {value}; real values must use bits")
 
 
+def native_row(answer):
+    """One line of `intersect eval --all --json`: the language host's answer
+    about a site, with its file, line and column added. Returns the row this
+    comparison reads: the site by its expression, resource and target, an
+    integer as a number where the host writes its digits, and an evaluator
+    error as an exception outcome."""
+    if not isinstance(answer, dict) or not isinstance(answer.get("site"), dict):
+        raise ValueError("Native row needs a site object")
+    site = answer["site"]
+    uri, context = site.get("uri"), site.get("context")
+    row = {"evaluable": answer.get("evaluable"), "site": {
+        "expression": site.get("id"), "kind": site.get("kind"),
+        "resource": resource_name(uri) if isinstance(uri, str) else None,
+        "target": context.get("id") if isinstance(context, dict) else None,
+        "line": site.get("line"), "column": site.get("column"), "span": site.get("range")}}
+    outcome = answer.get("outcome")
+    if answer.get("status") in ("error", "budget-exceeded"):
+        messages = answer.get("messages")
+        if not isinstance(messages, list) or not messages or not all(isinstance(m, str) for m in messages):
+            raise ValueError("An evaluator error needs its message")
+        outcome = {"outcome": "exception", "message": "; ".join(messages)}
+    elif isinstance(outcome, dict) and isinstance(outcome.get("values"), list):
+        outcome = {**outcome, "values": [
+            {**value, "value": int(value["value"])}
+            if (isinstance(value, dict) and value.get("kind") == "int" and isinstance(value.get("value"), str)
+                and re.fullmatch(r"-?[0-9]+", value["value"])) else value
+            for value in outcome["values"]]}
+    row["outcome"] = outcome
+    return row
+
+
 def load_pairing(pilot_model, native_model):
     """Use compare.py's traversal; do not substitute another pairing algorithm."""
     if "include_pairs" not in inspect.signature(compare_models).parameters:
@@ -422,7 +453,7 @@ def main(argv=None):
     try:
         pairs, model_report = load_pairing(args.pilot_model, args.native_model)
         report = compare_reports(read(args.pilot_eval),
-            {mode: read_jsonl(getattr(args, mode)) for mode in MODES}, pairs,
+            {mode: [native_row(line) for line in read_jsonl(getattr(args, mode))] for mode in MODES}, pairs,
             read(args.deviations), read(args.excluded) if args.excluded else [])
         report["model_pairing"] = model_report
         report["inputs"] = vars(args)

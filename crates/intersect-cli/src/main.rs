@@ -1,12 +1,11 @@
 //! Handwritten host (not generated): the `intersect` command.
 //!
-//! Loads a user's `.kerml` and `.sysml` files against the SysML v2 standard
-//! library prepared in a language pack. It reports diagnostics, evaluates expressions,
-//! executes analysis cases, and exports the loaded model as JSON or XMI.
-//! Loading uses `intersect_kerml::sysml_host`. Expression evaluation and analysis
-//! execution use `intersect_kerml_eval`.
-//! `operations` and `call` are a client of the language host
-//! (`intersect_kerml_ide`): they print what it answers.
+//! A client of the language host (`intersect_kerml_ide`), the one the editors
+//! and the Workbench use. `check`, `info`, `eval`, `analyze` and `export` to
+//! JSON or an archive read the user's files, ask the host and print what it
+//! answers; `operations` and `call` reach it directly. `export --format xmi`
+//! and the commands that run a model still load it here, with
+//! `intersect_kerml::sysml_host`.
 //!
 //! ```text
 //! intersect operations [--json]
@@ -18,11 +17,11 @@
 //! intersect analyze --pack PACK --execution-profile LANGUAGE.toml [--profile NAME] --case QNAME [--inputs INPUTS.json] [--events EVENTS.json] [OPTIONS] FILE...
 //! ```
 //!
-//! Options: `--library DIR` (the library sources, when the pack has no
-//! usable library snapshot and stores no sources), `--read-only` (never
-//! write the pack), `--no-library-cache` (parse the library even when the
-//! pack holds a snapshot; debug), `--json` (diagnostics and analysis results as JSON lines),
-//! `--timing` (phase times on stderr).
+//! Options: `--json` (problems and results as JSON lines), `--timing` (phase
+//! times on stderr), and for the commands that load the model here
+//! `--library DIR` (the library sources, when the pack has no usable library
+//! snapshot), `--read-only` (never write the pack) and `--no-library-cache`
+//! (parse the library even when the pack holds a snapshot; debug).
 //!
 //! Exit status: 0 when every file loads without diagnostics, 1 when there are
 //! diagnostics, 2 on a usage or host error.
