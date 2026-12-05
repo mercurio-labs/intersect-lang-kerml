@@ -38,7 +38,7 @@ Build the CLI and a matching SysML pack as the
 [CLI tutorial](../../cli-tutorial.md) describes, then from this folder:
 
 ```sh
-intersect bind --pack /path/to/sysml.pack --binding BatteryPower.bind --until 70 \
+intersect sysml bind --pack /path/to/sysml.pack --binding BatteryPower.bind --until 70 \
   --fmu-python .venv/bin/python --out trace.json PowerManager.sysml
 ```
 

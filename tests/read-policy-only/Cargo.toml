@@ -13,6 +13,6 @@ serde_json = "1"
 
 # Development source overrides for unreleased shared editor APIs. See docs/editor-services.md.
 [patch.crates-io]
-intersect-model = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "68d2f7e1a3f7d3793f587f20d85e7d1080335dd4" }
-intersect-build-support = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "68d2f7e1a3f7d3793f587f20d85e7d1080335dd4" }
-intersect-text = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "1de53b6a4b7746b5323a2fb633ec72fab7ad913a" }
+intersect-model = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "5badb8041f6c177405190f9eab88065e19c923a0" }
+intersect-build-support = { git = "https://github.com/mercurio-labs/intersect-model.git", rev = "5badb8041f6c177405190f9eab88065e19c923a0" }
+intersect-text = { git = "https://github.com/mercurio-labs/intersect-text.git", rev = "7c87ef0f72ea8a77841ce1052bb0c655d1aa4ecd" }

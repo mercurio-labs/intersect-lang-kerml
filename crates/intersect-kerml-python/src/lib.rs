@@ -2,7 +2,7 @@
 //! each model Python keeps, and passes requests to those hosts as they are.
 //! Every answer about a project or a model is the host's.
 use intersect_kerml::sdk::python_artifacts;
-use intersect_kerml_ide::Host;
+use intersect_sysml_host::Host;
 use intersect_model::definitions::pack::LanguagePack;
 use pyo3::{exceptions::PyRuntimeError, prelude::*};
 use serde_json::{Value, json};

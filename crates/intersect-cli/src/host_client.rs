@@ -3,7 +3,7 @@
 //! It lists a folder, reads the files the host accepts, and prints what the
 //! host answers. Nothing here decides anything about a model: which files are
 //! a project, what they are named and what a request means are the host's.
-use intersect_kerml_run::RunHost as Host;
+use intersect_sysml_run_host::RunHost as Host;
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
@@ -69,7 +69,7 @@ pub(super) fn request(word: &str, args: &[String]) -> Result<Request, String> {
     Ok(Request::Call {
         pack: pack.ok_or("call needs --pack PACK")?,
         method: method
-            .ok_or("call needs the name of a request; `intersect operations` lists them")?,
+            .ok_or("call needs the name of a request; `intersect sysml operations` lists them")?,
         params: params.unwrap_or_default(),
         root,
         inputs,
@@ -179,7 +179,7 @@ fn open(bytes: Vec<u8>, pack: &Path, python: Option<&Path>) -> Result<Host, Stri
         .map_err(|error| format!("{}: {error}", pack.display()))?;
     if loaded["viewFunctions"]["origin"] == "compiled" {
         eprintln!(
-            "intersect: {} stores no view functions, so this run compiled them. `intersect pack build` with --library stores them.",
+            "intersect: {} stores no view functions, so this run compiled them. `intersect sysml pack build` with --library stores them.",
             pack.display()
         );
     }
@@ -472,7 +472,7 @@ fn walk(
     Ok(())
 }
 
-/// `intersect check`: analyse the project and print each problem the host
+/// `intersect sysml check`: analyse the project and print each problem the host
 /// found, in the host's words. True when the host calls the project clean.
 pub(super) fn check(options: &super::Options) -> Result<bool, String> {
     Ok(analysed(options)?.printed(options.json))
@@ -524,7 +524,7 @@ impl Analysed {
 pub(super) fn analysed(options: &super::Options) -> Result<Analysed, String> {
     if !options.library.is_empty() || options.no_cache {
         return Err(
-            "the standard library is read from the pack and is not prepared here. Build the pack with `intersect pack build ROOT OUT.pack --library`".into(),
+            "the standard library is read from the pack and is not prepared here. Build the pack with `intersect sysml pack build ROOT OUT.pack --library`".into(),
         );
     }
     let clock = std::time::Instant::now();
@@ -590,9 +590,9 @@ pub(super) fn line_column(range: &Value) -> Option<(u64, u64)> {
     ))
 }
 
-/// `intersect info`: what the pack holds, as the host reads it.
+/// `intersect sysml info`: what the pack holds, as the host reads it.
 pub(super) fn info(options: &super::Options) -> Result<bool, String> {
-    let described = intersect_kerml_ide::Host::describe_pack(file_bytes(&options.pack)?)
+    let described = intersect_sysml_host::Host::describe_pack(file_bytes(&options.pack)?)
         .map_err(|error| format!("{}: {error}", options.pack.display()))?;
     let rows = |field: &str| described[field].as_array().into_iter().flatten();
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
@@ -622,7 +622,7 @@ pub(super) fn info(options: &super::Options) -> Result<bool, String> {
     Ok(true)
 }
 
-/// `intersect export`: the analysed project as the files the host returns,
+/// `intersect sysml export`: the analysed project as the files the host returns,
 /// written below `--out`.
 pub(super) fn export(options: &super::Options) -> Result<bool, String> {
     let (Some(format), Some(out)) = (options.format, options.out.as_ref()) else {

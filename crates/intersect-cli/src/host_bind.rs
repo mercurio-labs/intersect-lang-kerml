@@ -15,13 +15,13 @@
 //! from the model and catalog as they are now, runs the plan and says whether
 //! the result is the same.
 use super::client;
-use intersect_kerml_run::Outside;
 use intersect_run::{
     binding_host::Catalog,
     bridge::{ProcessTransport, Transport, fmpy_command},
     compose::Binding,
     signal_trace::SignalTrace,
 };
+use intersect_sysml_run_host::Outside;
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},

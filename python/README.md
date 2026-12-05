@@ -1,5 +1,10 @@
 # Native KerML and SysML Python SDK
 
+The distribution is `intersect-kerml`. Use `import intersect_sysml` in new
+code. The original `intersect_kerml` import and its generated `kerml` and
+`sysml` modules remain available for existing applications.
+
+
 This package adds native model opening, complete stored-model inspection and
 validated source-based creation. It asks the same language host as the
 Workbench and the command line: which files are a project's, the analysis, the
@@ -24,7 +29,7 @@ builds the extension into the package with Cargo (`--python-out DIR
 The pack tool and the extension are built under one build context
 (`tools/compiler_build.py`), which is what lets the extension load the pack;
 an extension built on its own is refused that pack. The command line's pack
-tool (`intersect pack build`) stores the host's view functions in the pack, so
+tool (`intersect sysml pack build`) stores the host's view functions in the pack, so
 the engine starts in about three seconds instead of compiling them each time.
 The local gate runs this check.
 
@@ -63,8 +68,8 @@ EPL-2.0 notice; both notices are included under the installed package's resource
 ## Open and inspect
 
 ```python
-from intersect_kerml import Engine
-from intersect_kerml.sysml import PartDefinition
+from intersect_sysml import Engine
+from intersect_sysml.sysml import PartDefinition
 
 with Engine() as engine:
     project = engine.open("models/vehicle")
@@ -105,7 +110,7 @@ open. Source positions use UTF-8 byte offsets with an exclusive end.
 ## Create and edit
 
 ```python
-from intersect_kerml import Engine
+from intersect_sysml import Engine
 
 with Engine() as engine:
     project = engine.new_project()

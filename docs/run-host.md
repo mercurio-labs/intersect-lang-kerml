@@ -8,10 +8,10 @@ says and running the answer under the Run coordinator
 request it passes to the language host unchanged, so an embedder holds one
 host and sends it everything. Its `host/operations` answer lists both.
 
-The crate is `intersect-kerml-run`. `RunHost::dispatch` takes the same request
+The crate is `intersect-sysml-run-host`. `RunHost::dispatch` takes the same request
 the language host does.
 
-The table is checked against `crates/intersect-kerml-run/src/catalog.rs` by a
+The table is checked against `crates/intersect-sysml-run-host/src/catalog.rs` by a
 test. Each request has a parameter schema in the `host/operations` answer.
 
 | Request | Effect | Needs | Summary |

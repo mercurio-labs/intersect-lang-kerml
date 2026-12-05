@@ -89,7 +89,7 @@ example, `publisher` and other `usage` forms.)
 
 - Whether the specification constrains how `index`, `checksum` and the
   archive's files relate (sysand: it does not). `intersect-kpar` requires
-  every index and checksum path to be in the archive, and `intersect check`
+  every index and checksum path to be in the archive, and `intersect sysml check`
   requires each index name to be a top-level member of its file.
 - The pinned Pilot (`692170b7`) library is **not** the 20250201 release: 27
   of the 94 files differ (8 of the 36 KerML files) from the OMG archives. The

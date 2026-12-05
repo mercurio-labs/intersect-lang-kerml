@@ -1,7 +1,7 @@
 """Static usage control; evaluated by basedpyright, never run as a test."""
 from typing import assert_type
-from intersect_kerml import Engine, SourceLocation
-from intersect_kerml.sysml import PartDefinition
+from intersect_sysml import Engine, SourceLocation
+from intersect_sysml.sysml import PartDefinition
 
 def inspect(engine: Engine) -> None:
     project = engine.new_project()

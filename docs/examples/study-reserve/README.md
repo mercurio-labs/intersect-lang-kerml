@@ -20,7 +20,7 @@ Build the FMUs and a Python with FMPy as the
 folder:
 
 ```sh
-intersect verify --pack /path/to/sysml.pack --root ReserveStation::ReserveStudy \
+intersect sysml verify --pack /path/to/sysml.pack --root ReserveStation::ReserveStudy \
   --fmu-python .venv/bin/python --report report.xml station.sysml
 ```
 
@@ -44,8 +44,8 @@ for a file ending in `.xml` and JSON otherwise.
 Two related commands:
 
 ```sh
-intersect compose --pack PACK --root ReserveStation::ReserveStudy station.sysml   # print the binding
-intersect run --pack PACK --root ReserveStation::Station --until 340 \
+intersect sysml compose --pack PACK --root ReserveStation::ReserveStudy station.sysml   # print the binding
+intersect sysml run --pack PACK --root ReserveStation::Station --until 340 \
   --fmu-python .venv/bin/python --out trace.json station.sysml                    # run the station alone
 ```
 
@@ -91,7 +91,7 @@ that does not compare an input with an attribute by `<=` or `>=`. The
 [solar study](../study-solar/README.md) shows the rest of what is read:
 conditions met from below, states inside a state, requirements with several
 comparisons, values that must hold throughout a run, and running a trace
-again with `intersect rerun`.
+again with `intersect sysml rerun`.
 
 A value a case overrides must be declared with `default`, which SysML allows
 to be redefined; one declared with `:=` or `=` cannot be.
