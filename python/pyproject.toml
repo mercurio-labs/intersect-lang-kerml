@@ -12,5 +12,6 @@ license = "MIT AND EPL-2.0"
 [tool.maturin]
 manifest-path = "../crates/intersect-kerml-python/Cargo.toml"
 python-source = "."
-module-name = "intersect_kerml._native"
-include = ["intersect_kerml/**/*.py", "intersect_kerml/**/*.pyi", "intersect_kerml/py.typed", "intersect_kerml/resources/*", "intersect_kerml/bindings.json"]
+python-packages = ["intersect_sysml", "intersect_kerml"]
+module-name = "intersect_sysml._native"
+include = ["intersect_sysml/**/*.py", "intersect_sysml/**/*.pyi", "intersect_sysml/py.typed", "intersect_sysml/resources/*", "intersect_sysml/bindings.json"]

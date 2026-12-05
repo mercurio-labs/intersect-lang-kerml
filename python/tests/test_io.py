@@ -3,7 +3,7 @@ these tests make no claims about language analysis."""
 from pathlib import Path
 import tempfile
 import unittest
-from intersect_kerml import ConflictError, Engine, IntersectError, Project
+from intersect_sysml import ConflictError, Engine, IntersectError, Project
 
 
 class ProjectIO(unittest.TestCase):

@@ -22,7 +22,7 @@ describes, with `build-fmu.mos` from this folder. The load is the reserve
 study's `Load.fmu`. Then from this folder:
 
 ```sh
-intersect verify --pack /path/to/sysml.pack --root SolarStation::SolarStudy \
+intersect sysml verify --pack /path/to/sysml.pack --root SolarStation::SolarStudy \
   --fmu-python .venv/bin/python --report report.xml --out runs/solar.trace.json station.sysml
 ```
 
@@ -61,7 +61,7 @@ from and given. `rerun` builds the same components from the model and catalog
 as they are now, runs the plan and compares:
 
 ```sh
-intersect rerun --pack /path/to/sysml.pack --recorded runs/solar-overcast.trace.json \
+intersect sysml rerun --pack /path/to/sysml.pack --recorded runs/solar-overcast.trace.json \
   --fmu-python .venv/bin/python station.sysml
 ```
 

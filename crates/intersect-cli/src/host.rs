@@ -1,26 +1,4 @@
-//! Handwritten host (not generated): argument parsing, file I/O, the pack and
-//! library cache, diagnostics output and export files of the `intersect`
-//! command.
-use intersect_kerml::{
-    frozen_load::{LoadDiagnostic, LoadPhase, prediction_memo_mode_from_env},
-    language_pack::{
-        self, KERML_SOURCE, LibraryOptions, LibraryOrigin, SYSML_SOURCE, pack_library_payload,
-        prepare_library, with_library_part,
-    },
-    native_pilot::NativePilotSession,
-    sysml_host::{self, ExportFormat, SysmlBindings, line_column, phase_name, with_sysml_host},
-};
-use intersect_model::{
-    core::frozen::{Model, SnapshotTrust},
-    definitions::{
-        conversion::{InvocationContext, InvocationObserver, ProviderId},
-        library_part::LibrarySource,
-        pack::LanguagePack,
-    },
-};
-use intersect_text::Source;
-use intersect_text::grammar::RuntimeAdmissionLoadMode;
-
+//! Command-line arguments, host requests and output files.
 #[path = "host_analysis.rs"]
 mod analysis;
 #[path = "host_kpar.rs"]
@@ -31,33 +9,26 @@ mod binding;
 mod client;
 #[path = "host_eval.rs"]
 mod evaluation;
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-    rc::Rc,
-    time::Instant,
-};
+use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage:
-  intersect pack build ROOT OUT.pack [--previous OLD.pack] [--library]
-  intersect pack host-pack|dump-json|check|check-library ...   (run `intersect pack` for their arguments)
-  intersect operations [--json]
-  intersect call --pack PACK METHOD [--params JSON | --params-file FILE] [--workspace-root DIR] [FOLDER | FILE...]
-  intersect check  --pack PACK [--json] [--project-path DIR] [--workspace-root DIR] [--timing] FOLDER | FILE...
-  intersect export --pack PACK --format json|xmi --out DIR [OPTIONS] FILE...
-  intersect export --pack PACK --format kpar --out DIR --project-name NAME --project-version VERSION [OPTIONS] FILE...
-  intersect info   --pack PACK
-  intersect eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
-  intersect analyze --pack PACK --execution-profile LANGUAGE.toml [--profile NAME] --case QNAME [--inputs INPUTS.json] [--events EVENTS.json] [OPTIONS] FILE...
-  intersect bind --pack PACK --binding FILE.bind [--until SECONDS] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [--report REPORT.json|.xml] [OPTIONS] FILE...
-  intersect compose --pack PACK --root QNAME [--out FILE.bind] [OPTIONS] FILE...
-  intersect run --pack PACK --root QNAME [--until SECONDS] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
-  intersect verify --pack PACK --root QNAME [--report REPORT.json|.xml] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
-  intersect rerun --pack PACK --recorded TRACE.json [--tolerance RELATIVE] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
+pub(crate) const USAGE: &str = "usage:
+  intersect sysml pack build ROOT OUT.pack [--previous OLD.pack] [--library]
+  intersect sysml pack host-pack|dump-json|check|check-library ...   (run `intersect sysml pack` for their arguments)
+  intersect sysml operations [--json]
+  intersect sysml call --pack PACK METHOD [--params JSON | --params-file FILE] [--workspace-root DIR] [FOLDER | FILE...]
+  intersect sysml check  --pack PACK [--json] [--project-path DIR] [--workspace-root DIR] [--timing] FOLDER | FILE...
+  intersect sysml export --pack PACK --format json|xmi --out DIR [OPTIONS] FILE...
+  intersect sysml export --pack PACK --format kpar --out DIR --project-name NAME --project-version VERSION [OPTIONS] FILE...
+  intersect sysml info   --pack PACK
+  intersect sysml eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
+  intersect sysml analyze --pack PACK --execution-profile LANGUAGE.toml [--profile NAME] --case QNAME [--inputs INPUTS.json] [--events EVENTS.json] [OPTIONS] FILE...
+  intersect sysml bind --pack PACK --binding FILE.bind [--until SECONDS] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [--report REPORT.json|.xml] [OPTIONS] FILE...
+  intersect sysml compose --pack PACK --root QNAME [--out FILE.bind] [OPTIONS] FILE...
+  intersect sysml run --pack PACK --root QNAME [--until SECONDS] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
+  intersect sysml verify --pack PACK --root QNAME [--report REPORT.json|.xml] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
+  intersect sysml rerun --pack PACK --recorded TRACE.json [--tolerance RELATIVE] [--catalog CATALOG.json] [--fmu-python PYTHON] [--out TRACE.json] [OPTIONS] FILE...
 FILE is a .kerml or .sysml file or a project archive (.kpar).
-Every command but export --format xmi asks the host, which reads the standard library
-from the pack (build it with `intersect pack build ... --library`). bind, run, verify and
-rerun ask its run part; `intersect operations` lists the requests of both.
+Model commands use the host and a pack built with --library. Export requires a clean project.
 options:
   --workspace-root DIR  name loose files as an editor that opened DIR does
                       (file:///workspace/PATH), so element keys match its diagrams
@@ -65,11 +36,7 @@ options:
                       (repeatable)
   --json              diagnostics and results as JSON lines on stdout
   --timing            phase times on stderr
-options of export --format xmi, which loads the model itself:
-  --library DIR|KPAR  standard library sources (when the pack has no usable snapshot): a
-                      folder, or the library archives (repeat --library for each)
-  --read-only         never write the library snapshot into the pack
-  --no-library-cache  parse the library even when the pack holds a snapshot";
+";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Command {
@@ -293,13 +260,6 @@ fn options(args: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
-struct Observer;
-impl InvocationObserver for Observer {
-    fn before_invoke(&self, _: &ProviderId) -> Result<(), String> {
-        Ok(())
-    }
-}
-
 /// What `export` writes: the model as JSON or XMI, or a project archive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum OutputFormat {
@@ -319,127 +279,6 @@ impl OutputFormat {
     }
 }
 
-/// One user file: its path as given (`archive.kpar!/entry` for an archive
-/// file) and the logical resource URI it loads under (forward slashes;
-/// spaces, which resource URIs may not contain, as `%20`).
-struct UserFile {
-    path: PathBuf,
-    source: Source,
-}
-
-fn resource_uri(path: &Path) -> String {
-    path.to_string_lossy()
-        .replace('\\', "/")
-        .trim_start_matches("./")
-        .replace('%', "%25")
-        .replace('#', "%23")
-        .replace('?', "%3F")
-        .replace(' ', "%20")
-}
-
-/// The URI an editor gives a file of a folder it opened: `file:///workspace/`
-/// and the path below the folder, each segment percent-encoded. A durable
-/// element key covers its file's URI, so a trace only lines up with a diagram
-/// when both named the file the same way.
-fn workspace_uri(root: &Path, path: &Path) -> Result<String, String> {
-    let resolve = |path: &Path| {
-        path.canonicalize()
-            .map_err(|error| format!("{}: {error}", path.display()))
-    };
-    let (root, file) = (resolve(root)?, resolve(path)?);
-    let relative = file.strip_prefix(&root).map_err(|_| {
-        format!(
-            "{} is not inside the workspace root {}",
-            path.display(),
-            root.display()
-        )
-    })?;
-    let mut uri = String::from("file:///workspace");
-    for segment in relative.components() {
-        uri.push('/');
-        for byte in segment.as_os_str().to_string_lossy().bytes() {
-            // The characters JavaScript's encodeURIComponent leaves alone.
-            if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {
-                uri.push(byte as char);
-            } else {
-                uri.push_str(&format!("%{byte:02X}"));
-            }
-        }
-    }
-    Ok(uri)
-}
-
-fn read_user_files(paths: &[PathBuf]) -> Result<Vec<UserFile>, String> {
-    let mut uris = BTreeMap::new();
-    paths
-        .iter()
-        .map(|path| {
-            let language = path.extension().and_then(|e| e.to_str());
-            if !matches!(language, Some("kerml" | "sysml")) {
-                return Err(format!("{}: not a .kerml or .sysml file", path.display()));
-            }
-            let text = std::fs::read_to_string(path)
-                .map_err(|error| format!("{}: {error}", path.display()))?;
-            let uri = resource_uri(path);
-            if let Some(previous) = uris.insert(uri.clone(), path.clone()) {
-                return Err(format!(
-                    "{} and {} load as the same resource {uri}",
-                    previous.display(),
-                    path.display()
-                ));
-            }
-            Ok(UserFile {
-                path: path.clone(),
-                source: Source { uri, text },
-            })
-        })
-        .collect()
-}
-
-/// Every `.kerml` and `.sysml` file under `dir`, with URIs relative to its
-/// parent (so `.../sysml.library` gives `sysml.library/...`, the URIs the
-/// pack's library part is keyed on).
-fn library_sources(dir: &Path) -> Result<Vec<LibrarySource>, String> {
-    fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-        let entries =
-            std::fs::read_dir(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
-        for entry in entries {
-            let path = entry.map_err(|error| error.to_string())?.path();
-            if path.is_dir() {
-                walk(&path, out)?;
-            } else {
-                out.push(path);
-            }
-        }
-        Ok(())
-    }
-    let base = dir.parent().unwrap_or(Path::new(""));
-    let mut found = Vec::new();
-    walk(dir, &mut found)?;
-    let mut sources = Vec::new();
-    for path in found {
-        let language = match path.extension().and_then(|e| e.to_str()) {
-            Some("kerml") => KERML_SOURCE,
-            Some("sysml") => SYSML_SOURCE,
-            _ => continue,
-        };
-        let relative = path.strip_prefix(base).unwrap_or(&path);
-        let text = std::fs::read_to_string(&path)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-        sources.push(LibrarySource {
-            uri: resource_uri(relative),
-            language: language.into(),
-            text,
-        });
-    }
-    if sources.is_empty() {
-        return Err(format!("{}: no .kerml or .sysml files", dir.display()));
-    }
-    sources.sort_by(|a, b| a.uri.cmp(&b.uri));
-    Ok(sources)
-}
-
-/// Write a temporary next to `path`, then rename it into place.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut name = path
         .file_name()
@@ -459,19 +298,6 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     written
 }
 
-struct Timer {
-    enabled: bool,
-    clock: Instant,
-}
-impl Timer {
-    fn lap(&mut self, what: &str) {
-        if self.enabled {
-            eprintln!("{what}: {:.0} ms", self.clock.elapsed().as_secs_f64() * 1e3);
-        }
-        self.clock = Instant::now();
-    }
-}
-
 /// Run one command; `Ok(false)` when the input has diagnostics.
 pub fn run(args: &[String]) -> Result<bool, String> {
     // These two ask the language host and print what it answers.
@@ -479,309 +305,15 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         return client::run(client::request(word, &args[1..])?);
     }
     let options = options(args)?;
-    // These ask the host too: the language host for what a model is, and the
-    // run part of the same host for running it. Only the XMI export still
-    // loads the model here.
     match (options.command, &options.binding) {
-        (Command::Check, _) => return client::check(&options),
-        (Command::Info, _) => return client::info(&options),
-        (Command::Export, _) if options.format != Some(OutputFormat::Xmi) => {
-            return client::export(&options);
-        }
-        (Command::Eval, _) => return evaluation::run(&options),
-        (Command::Analyze, _) => return analysis::run(&options),
-        (Command::Bind, Some(binding)) => return binding::run(binding, &options),
-        (Command::Bind, None) => return Err("missing binding options".into()),
-        (Command::Export, _) => {}
+        (Command::Check, _) => client::check(&options),
+        (Command::Info, _) => client::info(&options),
+        (Command::Export, _) => client::export(&options),
+        (Command::Eval, _) => evaluation::run(&options),
+        (Command::Analyze, _) => analysis::run(&options),
+        (Command::Bind, Some(binding)) => binding::run(binding, &options),
+        (Command::Bind, None) => Err("missing binding options".into()),
     }
-    let mut timer = Timer {
-        enabled: options.timing,
-        clock: Instant::now(),
-    };
-    let bytes = std::fs::read(&options.pack)
-        .map_err(|error| format!("{}: {error}", options.pack.display()))?;
-    let pack = LanguagePack::read(bytes)
-        .map_err(|error| format!("{}: {error}", options.pack.display()))?;
-    timer.lap("read pack");
-    let (inputs, loose): (Vec<PathBuf>, Vec<PathBuf>) = options
-        .files
-        .iter()
-        .cloned()
-        .partition(|path| archives::is_archive(path));
-    let (mut user, mut archives) = archives::read_archive_inputs(&inputs, &options.project_path)?;
-    let mut loose_files = read_user_files(&loose)?;
-    if let Some(root) = &options.workspace_root {
-        for file in &mut loose_files {
-            file.source.uri = workspace_uri(root, &file.path)?;
-        }
-    }
-    user.extend(loose_files);
-    let mut uris = BTreeMap::new();
-    for file in &user {
-        if let Some(previous) = uris.insert(file.source.uri.as_str(), &file.path) {
-            return Err(format!(
-                "{} and {} load as the same resource {}",
-                previous.display(),
-                file.path.display(),
-                file.source.uri
-            ));
-        }
-    }
-    let library = match options.library.as_slice() {
-        [] => None,
-        [folder] if !archives::is_archive(folder) => Some(library_sources(folder)?),
-        archive_paths => Some(archives::library_archive_sources(
-            archive_paths,
-            &mut archives.problems,
-        )?),
-    };
-    timer.lap("read files");
-
-    let session = NativePilotSession::from_pack(&pack, RuntimeAdmissionLoadMode::HostCache)
-        .map_err(|error| format!("{}: {error}", options.pack.display()))?;
-    let (bundle, scopes) = language_pack::load_pack_sysml_bindings(&pack)
-        .map_err(|error| format!("{}: {error}", options.pack.display()))?;
-    let identity = intersect_kerml::sdk::bindings_identity(&bundle);
-    let preparation = InvocationContext::new(Rc::new(Observer));
-    let memo = prediction_memo_mode_from_env()?;
-    timer.lap("load languages and bindings");
-
-    let bindings = SysmlBindings {
-        bundle: &bundle,
-        scopes: &scopes,
-        identity: &identity,
-    };
-    with_sysml_host(&session, &preparation, bindings, memo, |host| {
-        let payload = match pack_library_payload(&pack) {
-            Some(Ok(payload)) => Some(payload),
-            Some(Err(error)) => {
-                eprintln!("intersect: the pack's library part is not used: {error}");
-                None
-            }
-            None => None,
-        };
-        let prepared = prepare_library(
-            payload,
-            library.as_deref(),
-            host.context(),
-            LibraryOptions {
-                use_snapshot: !options.no_cache,
-                trust: SnapshotTrust::HostCache,
-            },
-            |sources| {
-                eprintln!(
-                    "intersect: preparing the standard library ({} files); this takes a minute \
-                     or two once",
-                    sources.len()
-                );
-                host.parse_library(sources, &|_| {}).map(|(model, _)| model)
-            },
-        )?;
-        timer.lap("prepare library");
-        if let LibraryOrigin::Parsed(reason) = &prepared.origin {
-            eprintln!("intersect: parsed the standard library ({reason})");
-        }
-        if let Some(payload) = prepared.payload.clone() {
-            if options.read_only {
-                eprintln!("intersect: --read-only: the library snapshot is not saved");
-            } else {
-                let bytes = with_library_part(&pack, payload)?;
-                write_atomic(&options.pack, &bytes)?;
-                eprintln!(
-                    "intersect: saved the library snapshot into {}",
-                    options.pack.display()
-                );
-            }
-        }
-
-        let sources: Vec<Source> = user.iter().map(|file| file.source.clone()).collect();
-        let project = host.load_project(
-            &prepared,
-            &sources,
-            intersect_kerml::sysml_host::ProjectDependencies::default(),
-            &|_| {},
-        )?;
-        let load = project.load;
-        timer.lap("load files");
-        let mut problems = std::mem::take(&mut archives.problems);
-        if let Some(model) = load.model.as_ref() {
-            problems.extend(archives::check_index(model, &archives));
-        }
-        let clean = report(
-            &options,
-            &user,
-            load.model.as_ref(),
-            &load.diagnostics,
-            &problems,
-        ) && load.resolved == load.references
-            && load.model.is_some();
-        if options.command == Command::Export {
-            let (Some(model), Some(out)) = (load.model.as_ref(), options.out.as_ref()) else {
-                return Err("nothing to export: the files did not load".into());
-            };
-            export_xmi(model, &user, out)?;
-            timer.lap("export");
-        }
-        Ok(clean)
-    })
-}
-
-/// One XMI document a file, named by the file with `.xmi` added.
-///
-/// This is the one export the language host does not answer. An XMI document
-/// names a library document by a reference relative to its own name, which
-/// works for the names this loader gives files (their paths below the current
-/// folder) and not for the host's.
-fn export_xmi(model: &Model, user: &[UserFile], out: &Path) -> Result<(), String> {
-    let selected: Vec<String> = user.iter().map(|file| file.source.uri.clone()).collect();
-    let resources = sysml_host::export(model, &selected, ExportFormat::Xmi)?;
-    std::fs::create_dir_all(out).map_err(|error| format!("{}: {error}", out.display()))?;
-    for resource in resources {
-        let uri = resource.uri.replace("%20", " ");
-        let file = uri.rsplit('/').next().unwrap_or(&uri);
-        let path = out.join(format!("{file}.xmi"));
-        write_atomic(&path, &resource.bytes)?;
-        eprintln!("wrote {} ({} bytes)", path.display(), resource.bytes.len());
-    }
-    Ok(())
-}
-
-/// Print the diagnostics; true when none is an error (warnings and
-/// information do not fail a check).
-fn report(
-    options: &Options,
-    user: &[UserFile],
-    model: Option<&Model>,
-    diagnostics: &[LoadDiagnostic],
-    problems: &[archives::Problem],
-) -> bool {
-    for problem in problems {
-        if options.json {
-            let mut value = serde_json::json!({
-                "severity": problem.severity,
-                "phase": "archive",
-                "message": problem.message,
-            });
-            if let Some(file) = &problem.file {
-                value["file"] = serde_json::json!(file);
-            }
-            println!("{value}");
-        } else {
-            let place = problem
-                .file
-                .as_ref()
-                .map(|file| format!("{file}: "))
-                .unwrap_or_default();
-            println!("{place}{}[archive]: {}", problem.severity, problem.message);
-        }
-    }
-    let archive_errors = problems.iter().filter(|p| p.is_error()).count();
-    // The linker reports an unresolved reference again, unlocated, after the
-    // located scope problem for the same element: print each element's
-    // link problems once.
-    let located_links: std::collections::BTreeSet<&str> = diagnostics
-        .iter()
-        .filter(|d| d.phase == LoadPhase::Link && d.start.is_some())
-        .filter_map(|d| d.object.as_deref())
-        .collect();
-    let diagnostics: Vec<&LoadDiagnostic> = diagnostics
-        .iter()
-        .filter(|d| {
-            d.phase != LoadPhase::Link
-                || d.start.is_some()
-                || d.object
-                    .as_deref()
-                    .is_none_or(|object| !located_links.contains(object))
-        })
-        .collect();
-    for diagnostic in diagnostics.iter().copied() {
-        let located = locate(user, model, diagnostic);
-        let message = readable(diagnostic);
-        if options.json {
-            let mut value = serde_json::json!({
-                "severity": diagnostic.severity,
-                "phase": phase_name(diagnostic.phase),
-                "message": message,
-            });
-            for (key, field) in [
-                ("code", &diagnostic.code),
-                ("rule", &diagnostic.rule),
-                ("feature", &diagnostic.feature),
-            ] {
-                if let Some(field) = field {
-                    value[key] = serde_json::json!(field);
-                }
-            }
-            if let Some((file, line, column)) = &located {
-                value["file"] = serde_json::json!(file);
-                value["line"] = serde_json::json!(line);
-                value["column"] = serde_json::json!(column);
-            }
-            if let Some(object) = &diagnostic.object {
-                value["element"] = serde_json::json!(object);
-            }
-            println!("{value}");
-        } else {
-            let place = located
-                .map(|(file, line, column)| format!("{file}:{line}:{column}: "))
-                .unwrap_or_default();
-            let code = diagnostic
-                .code
-                .as_deref()
-                .map(|code| format!(" ({code})"))
-                .unwrap_or_default();
-            println!(
-                "{place}{}[{}]: {message}{code}",
-                diagnostic.severity.as_str(),
-                phase_name(diagnostic.phase)
-            );
-        }
-    }
-    let errors = diagnostics.iter().filter(|d| d.is_error()).count() + archive_errors;
-    if !options.json {
-        let files = user.len();
-        let others = diagnostics.len() + problems.len() - errors;
-        match (errors, others) {
-            (0, 0) => eprintln!("{files} file(s) checked: no problems"),
-            (errors, 0) => eprintln!("{files} file(s) checked: {errors} problem(s)"),
-            (errors, others) => eprintln!(
-                "{files} file(s) checked: {errors} problem(s), {others} warning(s) or note(s)"
-            ),
-        }
-    }
-    errors == 0
-}
-
-/// The message without the element identity a link diagnostic starts with
-/// (`res.sysml#12.type: no element named 'X'` becomes `type: no element named
-/// 'X'`): the location says where the element is.
-fn readable(diagnostic: &LoadDiagnostic) -> &str {
-    diagnostic
-        .object
-        .as_deref()
-        .and_then(|object| diagnostic.message.strip_prefix(object))
-        .and_then(|rest| rest.strip_prefix('.'))
-        .unwrap_or(&diagnostic.message)
-}
-
-/// File, line and column of a diagnostic: its own offsets for a parse
-/// diagnostic, else the span of the element it names.
-fn locate(
-    user: &[UserFile],
-    model: Option<&Model>,
-    diagnostic: &LoadDiagnostic,
-) -> Option<(String, usize, usize)> {
-    let (resource, start) = match (&diagnostic.resource, diagnostic.start) {
-        (Some(resource), Some(start)) => (resource.clone(), start),
-        _ if diagnostic.phase != LoadPhase::Parse => {
-            let object = model?.lookup(diagnostic.object.as_deref()?)?;
-            (object.resource().to_owned(), object.span().0)
-        }
-        _ => return None,
-    };
-    let file = user.iter().find(|file| file.source.uri == resource)?;
-    let (line, column) = line_column(&file.source.text, start);
-    Some((file.path.display().to_string(), line, column))
 }
 
 #[cfg(test)]
@@ -901,7 +433,7 @@ mod tests {
     }
 
     /// `export` writes the files the host names below `--out`, and nothing
-    /// when the model has a problem. XMI is still written by this loader.
+    /// when the model has a problem.
     #[test]
     #[cfg_attr(not(feature = "milestone-tests"), ignore = "milestone")]
     fn export_writes_the_files_the_host_names() -> Result<(), String> {
@@ -943,6 +475,8 @@ mod tests {
         std::fs::write(&broken, "package B { part b : Missing; }").map_err(|e| e.to_string())?;
         assert!(!export("json", "broken", &broken)?);
         assert!(!dir.join("broken").exists());
+        assert!(!export("xmi", "broken-xmi", &broken)?);
+        assert!(!dir.join("broken-xmi").exists());
         std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -1048,89 +582,5 @@ mod tests {
         assert!(options(&args("check --pack p.pack --fast a.sysml")).is_err());
         assert!(options(&args("info --pack p.pack a.sysml")).is_err());
         assert!(options(&[]).is_err());
-    }
-
-    #[test]
-    fn resource_uris_use_forward_slashes_and_no_spaces() {
-        assert_eq!(
-            resource_uri(Path::new(r"./models\Simple Tests/a.sysml")),
-            "models/Simple%20Tests/a.sysml"
-        );
-        assert_eq!(
-            resource_uri(Path::new("models/#1%20/a?.sysml")),
-            "models/%231%2520/a%3F.sysml"
-        );
-    }
-
-    #[test]
-    fn link_messages_drop_the_element_identity() {
-        let diagnostic = LoadDiagnostic {
-            object: Some("a.sysml#12".into()),
-            ..LoadDiagnostic::error(
-                LoadPhase::Link,
-                "a.sysml#12.type: no element named 'X'".into(),
-            )
-        };
-        assert_eq!(readable(&diagnostic), "type: no element named 'X'");
-    }
-
-    #[test]
-    fn workspace_uris_are_what_an_editor_names_files_below_its_folder() -> Result<(), String> {
-        let root = std::env::temp_dir().join(format!("intersect-root-{}", std::process::id()));
-        let folder = root.join("power systems");
-        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-        let file = folder.join("Manager#1.sysml");
-        std::fs::write(&file, "package P;").map_err(|error| error.to_string())?;
-        assert_eq!(
-            workspace_uri(&root, &file)?,
-            "file:///workspace/power%20systems/Manager%231.sysml"
-        );
-        // The same file gets the same name however the path to it is written.
-        assert_eq!(
-            workspace_uri(
-                &folder.join(".."),
-                &folder.join(".").join("Manager#1.sysml")
-            )?,
-            "file:///workspace/power%20systems/Manager%231.sysml"
-        );
-        assert!(workspace_uri(&folder, &root.join("power systems")).is_ok());
-        let outside = std::env::temp_dir();
-        assert!(workspace_uri(&folder, &outside).is_err_and(|e| e.contains("not inside")));
-        assert!(workspace_uri(&root.join("missing"), &file).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn user_files_must_be_kerml_or_sysml() {
-        let read = read_user_files(&[PathBuf::from("notes.txt")]);
-        assert!(read.is_err_and(|error| error.contains("not a .kerml or .sysml file")));
-    }
-
-    #[test]
-    fn library_sources_are_relative_to_the_library_folder_parent() -> Result<(), String> {
-        let root = std::env::temp_dir().join(format!("intersect-cli-test-{}", std::process::id()));
-        let library = root.join("sysml.library");
-        let nested = library.join("Kernel Libraries");
-        std::fs::create_dir_all(&nested).map_err(|e| e.to_string())?;
-        std::fs::write(nested.join("Base.kerml"), "package Base;").map_err(|e| e.to_string())?;
-        std::fs::write(library.join("A.sysml"), "package A;").map_err(|e| e.to_string())?;
-        std::fs::write(library.join("README.md"), "skip").map_err(|e| e.to_string())?;
-        let sources = library_sources(&library);
-        let _ = std::fs::remove_dir_all(&root);
-        let uris: Vec<_> = sources?
-            .into_iter()
-            .map(|source| (source.uri, source.language))
-            .collect();
-        assert_eq!(
-            uris,
-            [
-                ("sysml.library/A.sysml".to_owned(), SYSML_SOURCE.to_owned()),
-                (
-                    "sysml.library/Kernel%20Libraries/Base.kerml".to_owned(),
-                    KERML_SOURCE.to_owned()
-                ),
-            ]
-        );
-        Ok(())
     }
 }

@@ -33,8 +33,17 @@ pub fn stage(
         .ok_or("Invalid Python output name")?;
     let staging = parent.join(format!(".{name}.{}.staging", std::process::id()));
     std::fs::create_dir(&staging).map_err(|e| format!("Cannot stage Python output: {e}"))?;
-    let package = staging.join("intersect_kerml");
+    let package = staging.join("intersect_sysml");
     std::fs::create_dir_all(package.join("resources")).map_err(|e| e.to_string())?;
+    let legacy = staging.join("intersect_kerml");
+    std::fs::create_dir(&legacy).map_err(|e| e.to_string())?;
+    for name in ["__init__.py", "kerml.py", "sysml.py"] {
+        std::fs::copy(
+            root.join("python/intersect_kerml").join(name),
+            legacy.join(name),
+        )
+        .map_err(|e| e.to_string())?;
+    }
     let pack = LanguagePack::read(bytes.to_vec()).map_err(|e| e.to_string())?;
     let mut generated = sdk::python_artifacts(&pack)?;
     generated.manifest["distribution_trust"] = serde_json::json!("local-matching-toolchain");
@@ -62,7 +71,7 @@ pub fn stage(
     }
     for name in ["__init__.py", "_api.py", "_native.pyi"] {
         std::fs::copy(
-            root.join("python/intersect_kerml").join(name),
+            root.join("python/intersect_sysml").join(name),
             package.join(name),
         )
         .map_err(|e| e.to_string())?;

@@ -23,7 +23,7 @@ corpus of real expressions, and expose that as:
   (library plus user files), evaluate an expression element in a context, ask
   whether it is model-level evaluable, evaluate a feature's value, and check a
   condition;
-- a CLI command: `intersect eval` evaluates an expression text, or every
+- a CLI command: `intersect sysml eval` evaluates an expression text, or every
   feature value of the loaded files, against a language pack's prepared
   library, printing results as text or JSON;
 - a Pilot comparison: a repeatable harness that evaluates the same sites with
@@ -33,11 +33,11 @@ corpus of real expressions, and expose that as:
 ### User-facing outcome
 
 ```text
-$ intersect eval --pack sysml.pack --expr "1 + 2 * 3"
+$ intersect sysml eval --pack sysml.pack --expr "1 + 2 * 3"
 LiteralInteger 7
-$ intersect eval --pack sysml.pack --target Vehicles::Car --expr "mass / 2" Vehicles.sysml
+$ intersect sysml eval --pack sysml.pack --target Vehicles::Car --expr "mass / 2" Vehicles.sysml
 LiteralRational 750.0
-$ intersect eval --pack sysml.pack --all --json Vehicles.sysml > values.jsonl
+$ intersect sysml eval --pack sysml.pack --all --json Vehicles.sysml > values.jsonl
 ```
 
 ### Scope
@@ -52,7 +52,7 @@ $ intersect eval --pack sysml.pack --all --json Vehicles.sysml > values.jsonl
 - The Pilot's **extended** evaluator (REF §1.7, §2.2), used by `%eval`:
   sequence, string, trig, numerical, `forAll`/`exists`/`reduce`/... functions,
   and inlining of user and library function bodies.
-- The evaluation API, the `intersect eval` CLI command, the Pilot comparison
+- The evaluation API, the `intersect sysml eval` CLI command, the Pilot comparison
   harness and its deviations file, and the docs for all of these.
 
 ### Non-goals
@@ -130,7 +130,7 @@ All verified on 2026-11-08 at `b1ff97b5` plus the uncommitted CLI work.
   parts and binding caches are keyed on it (`language_pack.rs` l.118, l.170).
   Any edit there invalidates every prepared pack and forces a binding
   recompile (minutes).
-- **CLI.** `crates/intersect-cli` (`intersect check|export|info`) is being
+- **CLI.** `crates/intersect-cli` (`intersect sysml check|export|info`) is being
   written in another session and is not committed yet at the time of writing.
   `host::run` reads the pack, opens `NativePilotSession::from_pack`, loads the
   combined bindings, enters `with_sysml_host`, prepares the library and calls
@@ -802,13 +802,13 @@ user files are small). Reject `target` text that is not a qualified name
 - Tests (quick): wrapper text for both forms; rejection of `a; b`.
   (milestone, M0.3 helper): `1 + 2` → `[Int(3)]`; target `P` and `m * 2`.
 
-**M2.3 `intersect eval` command.** Precondition: `crates/intersect-cli` is
+**M2.3 `intersect sysml eval` command.** Precondition: `crates/intersect-cli` is
 committed on the branch (`git log -- crates/intersect-cli` non-empty). If not,
 stop and report; do not write the CLI. In `crates/intersect-cli/src/host.rs`:
 add `Command::Eval`, usage lines
 
 ```text
-intersect eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
+intersect sysml eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
 ```
 
 `--explain` prints the `Reason` of each unevaluated or not-evaluable result
@@ -855,10 +855,10 @@ Java `null` as `not-evaluable`. Catch exceptions per site and record
 `tools/pilot-oracle/README.md` (new section "Expression evaluation"), using
 the existing download and JDK 21 instructions.
 
-**M3.2 Intersect side.** The `intersect eval --all --json` output (M2.3), run
+**M3.2 Intersect side.** The `intersect sysml eval --all --json` output (M2.3), run
 with `--mode model-level`, `--mode model-level --gated` and `--mode extended`,
 plus the `FROZEN_KERML_LINKED_DUMP`-style model export the existing G5 flow
-already produces for pairing (or `intersect export --format json`).
+already produces for pairing (or `intersect sysml export --format json`).
 
 **M3.3 Comparison.** `tools/pilot-oracle/compare_eval.py` (+ unit tests in
 `tools/pilot-oracle/test_compare_eval.py`, run with
@@ -1039,7 +1039,7 @@ unevaluated; any corpus site where the Pilot's 32-bit wrap differs is a
 deviation. Alternatives: Java `int` wrapping (exact Pilot), or arbitrary
 precision (`BigInt`, closer to KerML `Integer`).
 
-**E4 — Default mode of `intersect eval`.** Default: `extended` (what `%eval`
+**E4 — Default mode of `intersect sysml eval`.** Default: `extended` (what `%eval`
 does) once M4 lands, `model-level` before; `--mode` selects.
 
 **E5 — Using the evaluator inside loading.** Filtered imports in name

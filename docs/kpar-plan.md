@@ -160,22 +160,22 @@ Let Intersect consume and produce KerML project interchange archives
 (`.kpar`, KerML 1.0 model interchange clause) natively, with no Java, in the
 CLI and the browser host:
 
-- `intersect check|export|eval model.kpar` loads the archive's models as user
+- `intersect sysml check|export|eval model.kpar` loads the archive's models as user
   files, on top of the pack's prepared standard library;
 - `--library sysml.library.kpar` accepts the standard library as an archive;
 - archive dependencies (`usage`) resolve against the pack's library and an
   explicit list of local archives, never the network;
-- `intersect export --format kpar` writes a deterministic archive that
+- `intersect sysml export --format kpar` writes a deterministic archive that
   Intersect, and other conforming tools, read back to the same model.
 
 ### User-facing outcome
 
 ```text
-$ intersect check --pack sysml.pack vehicles.kpar
+$ intersect sysml check --pack sysml.pack vehicles.kpar
 vehicles.kpar!/Vehicles/Car.sysml:12:5: error[link]: typedBy: no element named 'Engin'
 3 file(s) checked: 1 problem(s)
-$ intersect check --pack sysml.pack --project-path deps/ vehicles.kpar
-$ intersect export --pack sysml.pack --format kpar --out out vehicles.sysml parts.sysml
+$ intersect sysml check --pack sysml.pack --project-path deps/ vehicles.kpar
+$ intersect sysml export --pack sysml.pack --format kpar --out out vehicles.sysml parts.sysml
 ```
 
 ### Accomplishments tracked separately (AGENTS.md)
@@ -401,7 +401,7 @@ Gate: all pinned archives read; all negative tests fail with their own error.
 - **K4.1** `project_archive::write` (§3.7). Tests: byte-identical output for
   equal input; read(write(x)) gives back the sources and metadata; checksums
   verify; `created` comes only from the host argument.
-- **K4.2** `intersect export --format kpar`. Round-trip test: export → check
+- **K4.2** `intersect sysml export --format kpar`. Round-trip test: export → check
   gives the same problems as the loose files.
 - **K4.3** Cross-tool check (§6).
 
@@ -563,7 +563,7 @@ downloaded (the SysML seven later the same day, with the defects listed in
 the format reference) (URLs and SHA-256 in `fixtures/kpar/omg-20250201.json`; not
 redistributed). `archive_tests::omg_library_archives_read` reads them when
 `INTERSECT_KPAR_OMG` names their folder (16, 3 and 17 files, every index
-entry present). As `intersect check --library` (three archives): all 36
+entry present). As `intersect sysml check --library` (three archives): all 36
 files prepared with every reference resolved, and `Expressions.kerml` and
 `Types.kerml` check clean against them. 8 of the 36 files differ from the
 pinned Pilot library ([format reference](kpar-format-reference.md) §4).

@@ -14,7 +14,7 @@ with `host/operations`, which works before a language pack is loaded.
 - **Feature:** a request with a feature is answered only by a host built with
   it, and `host/operations` lists it only there.
 
-The table is checked against `crates/intersect-kerml-ide/src/catalog.rs` by a
+The table is checked against `crates/intersect-sysml-host/src/catalog.rs` by a
 test.
 
 | Request | Effect | Stability | Needs | Feature | Summary |
@@ -39,7 +39,7 @@ test.
 | `intersect/inspect` | Read | Stable | Analysis |  | Returns an element's class and the classes above it, its stored values and source range, what contains it and what it contains. |
 | `intersect/source` | Read | Stable | Language |  | Returns the text of a project, dependency or library source. |
 | `model/elements` | Read | Preview | Analysis |  | Lists the elements of a class and its subclasses a page at a time: the project's own, those of what it uses as well, or the standard library's too. |
-| `model/export` | Read | Preview | Analysis |  | Returns the current model's own and dependency sources as model JSON or as one project archive. |
+| `model/export` | Read | Preview | Analysis |  | Returns the current model's own and dependency sources as model JSON, XMI documents or one project archive. |
 | `shutdown` | Change | Preview | Nothing |  | Unloads the language pack and clears the documents, sources and current analysis. |
 | `textDocument/completion` | Read | Preview | Nothing |  | Proposes completions at a position in an open document. |
 | `textDocument/definition` | Read | Stable | Analysis |  | Returns where the name at a position is declared. |

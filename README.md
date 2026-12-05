@@ -14,6 +14,12 @@ and text interpretation. Java is used only when replaying the independent Pilot
 comparison. See [Intersect Model](https://github.com/mercurio-labs/intersect-model)
 and [Intersect Text](https://github.com/mercurio-labs/intersect-text).
 
+Use `intersect sysml --help` for the SysML and KerML modeling commands.
+The original command spellings remain available. `intersect codegen` runs
+the generic `intersect-codegen` binary from intersect-model, and
+`intersect model serve` runs `intersect-model-server` from Mercurio's
+`apps/server/generic`. Install each companion beside `intersect` or on PATH.
+
 ## Start with the CLI
 
 Clone this repository and install Rust with `rustup` and Python 3.11 or later.
@@ -53,20 +59,20 @@ Build the reference from the root of this checkout. Rustdoc generates searchable
 HTML from the same source as the API you're using.
 
 ```sh
-python3 -B tools/compiler_build.py -- doc --locked --no-deps -p intersect-kerml -p intersect-kerml-ide \
+python3 -B tools/compiler_build.py -- doc --locked --no-deps -p intersect-kerml -p intersect-sysml-host \
   -p intersect-kerml-eval -p intersect-kpar -p intersect-kpar-host
 ```
 
 | Crate | Use it for | Local rustdoc entry |
 | --- | --- | --- |
 | `intersect-kerml` | Native language loading, scopes, and language packs | `target/doc/intersect_kerml/index.html` |
-| `intersect-kerml-ide` | Source analysis, navigation, completion, and bounded view commands for native or WASM hosts | `target/doc/intersect_kerml_ide/index.html` |
-| `intersect-kerml-run` | The run host: the IDE facade and the part that runs what it lowers, behind one entry point ([requests](docs/run-host.md)) | `target/doc/intersect_kerml_run/index.html` |
+| `intersect-sysml-host` | Source analysis, navigation, completion, and bounded view commands for native or WASM hosts | `target/doc/intersect_sysml_host/index.html` |
+| `intersect-sysml-run-host` | The run host: the IDE facade and the part that runs what it lowers, behind one entry point ([requests](docs/run-host.md)) | `target/doc/intersect_sysml_run_host/index.html` |
 | `intersect-kerml-eval` | Expression evaluation over the stored model | `target/doc/intersect_kerml_eval/index.html` |
 | `intersect-kpar` | Reading, writing, and resolving KPAR archives | `target/doc/intersect_kpar/index.html` |
 | `intersect-kpar-host` | Host-side archive acquisition and dependency locks | `target/doc/intersect_kpar_host/index.html` |
 
-Repeat the command with `--features intersect-kerml/components,intersect-kerml-ide/components,intersect-kpar-host/components`
+Repeat the command with `--features intersect-kerml/components,intersect-sysml-host/components,intersect-kpar-host/components`
 to include the experimental component API. For the published upstream APIs,
 see the [Model rustdoc](https://docs.rs/intersect-model/latest/intersect_model/)
 and [Text rustdoc](https://docs.rs/intersect-text/latest/intersect_text/).
@@ -126,7 +132,7 @@ available at [localhost:8765](http://localhost:8765/).
 
   ```sh
   python3 -B tools/compiler_build.py --report -- test --profile test-fast --locked \
-    -p intersect-kerml-ide -p intersect-cli --lib --bins --tests
+    -p intersect-sysml-host -p intersect-cli --lib --bins --tests
   ```
 
 - **Milestone tier** includes full-library loads and language-pack checks. See
@@ -135,7 +141,7 @@ available at [localhost:8765](http://localhost:8765/).
 
   ```sh
   python3 -B tools/compiler_build.py --report -- test --profile test-fast --workspace --locked --no-fail-fast \
-    --features intersect-kerml/milestone-tests,intersect-kerml-eval/milestone-tests,intersect-kerml-web/milestone-tests,intersect-cli/milestone-tests,intersect-kerml-ide/milestone-tests
+    --features intersect-kerml/milestone-tests,intersect-kerml-eval/milestone-tests,intersect-kerml-web/milestone-tests,intersect-cli/milestone-tests,intersect-sysml-host/milestone-tests
   ```
 
 ### Formatting, lint, and WASM

@@ -1,6 +1,6 @@
 # Bounded IDE and visualization provider
 
-`intersect-kerml-ide` is the UI-independent host formerly prototyped in Mercurio.
+`intersect-sysml-host` is the UI-independent host formerly prototyped in Mercurio.
 Native and WASM hosts use the same implementation. It owns pack initialization,
 project batch analysis, offline KPAR input resolution, named containment, stored
 property inspection, LSP document synchronization, source navigation and completion,
@@ -53,7 +53,7 @@ part/port connections. Viewpoint references are source-linked details. Standard
 rendering declarations are retained. M14 also supports bounded read-only action
 flow and state-transition projections. Arbitrary rendering functions are not run.
 
-Enable `intersect-kerml-ide/components` to use the same catalog, scene,
+Enable `intersect-sysml-host/components` to use the same catalog, scene,
 navigation and checked source-transaction APIs on projects with mounted KPARs.
 The accepted project supplies one checked read view for both project source and
 mounted elements. Mounted source may be revealed. Source edits require a
@@ -104,11 +104,11 @@ editing. Compiled qualification is milestone-only because it loads the prepared
 library and analyzes several model epochs:
 
 ```sh
-python -B tools/test_report.py run -- --profile test-fast -p intersect-kerml-ide --lib --test all
+python -B tools/test_report.py run -- --profile test-fast -p intersect-sysml-host --lib --test all
 # Set INTERSECT_IDE_TEST_PACK to a trusted pack built with default language features.
-python -B tools/test_report.py run -- --profile test-fast -p intersect-kerml-ide --features milestone-tests --test all
-cargo clippy -p intersect-kerml-ide --all-targets --locked -- -D warnings
-cargo check -p intersect-kerml-ide --target wasm32-unknown-unknown --locked
+python -B tools/test_report.py run -- --profile test-fast -p intersect-sysml-host --features milestone-tests --test all
+cargo clippy -p intersect-sysml-host --all-targets --locked -- -D warnings
+cargo check -p intersect-sysml-host --target wasm32-unknown-unknown --locked
 ```
 
 The fixture checks both profiles, source/viewpoint bindings, typed/JSON

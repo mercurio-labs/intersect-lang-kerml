@@ -1,6 +1,6 @@
 # Resolved references and contextual completion
 
-The shared `intersect-kerml-ide::Host` dispatches `textDocument/definition` and
+The shared `intersect-sysml-host::Host` dispatches `textDocument/definition` and
 `textDocument/completion`. Native hosts and Rust/WASM consumers use the same
 implementation; applications supply transport and presentation only.
 
@@ -10,7 +10,7 @@ Every diagnostic of an analysis says what it is about in fields (`phase`,
 `code`, `feature`, `rule`, and for a name that did not resolve `name` and
 `candidates`), so that no client takes its message apart. The engine's own
 sentence stays in `message`. Beside it the host adds, in
-`crates/intersect-kerml-ide/src/explain.rs`:
+`crates/intersect-sysml-host/src/explain.rs`:
 
 - `explanation`: `{"message", "hint"?}`. What is wrong in the modeller's
   terms, and what to try. Code in either sentence is set between backticks.
@@ -105,7 +105,7 @@ imports, shadowing, inheritance, qualified traversal and target conformance;
 there is no global-symbol fallback. Existing scope limitations, including import
 filter conditions and some visibility/escaped-name cases, remain unchanged.
 The list is then narrowed to what can be written at the cursor
-(`crates/intersect-kerml-ide/src/narrowing.rs`), from the text of the line
+(`crates/intersect-sysml-host/src/narrowing.rs`), from the text of the line
 before the cursor:
 
 - After a declaring keyword (`part `) only `def` is offered, and after

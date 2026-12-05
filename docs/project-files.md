@@ -20,7 +20,7 @@ answer and the limits are described once, in Intersect Views'
 Matching ignores ASCII case. The first rule that matches decides, in the
 order above, with the two shared kinds last.
 
-The rules are `intersect_kerml_ide::project_files::file_rules()`. A Rust
+The rules are `intersect_sysml_host::project_files::file_rules()`. A Rust
 client that holds no host calls `project_files(&file_rules(), &entries)` and
 gets the same answer as the request.
 

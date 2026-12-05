@@ -5,8 +5,8 @@ import json
 import tempfile
 import unittest
 import zipfile
-from intersect_kerml import ClosedError, CompatibilityError, ConflictError, Engine, IntersectError, InvalidModelError, UnsupportedError
-from intersect_kerml.sysml import Definition, PartDefinition, PartUsage
+from intersect_sysml import ClosedError, CompatibilityError, ConflictError, Engine, IntersectError, InvalidModelError, UnsupportedError
+from intersect_sysml.sysml import Definition, PartDefinition, PartUsage
 
 
 SOURCE = "package Vehicles { part def Vehicle; part vehicle : Vehicle; }"

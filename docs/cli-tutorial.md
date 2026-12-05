@@ -12,10 +12,10 @@ exports it. Commands run from the repository root.
 
 ```sh
 cargo build --release -p intersect-cli
-target/release/intersect pack build . sysml.pack --library
+target/release/intersect sysml pack build . sysml.pack --library
 ```
 
-`intersect pack build` compiles the pinned Pilot grammars, migrates the SysML
+`intersect sysml pack build` compiles the pinned Pilot grammars, migrates the SysML
 metamodel and compiles the Rcore bindings (name resolution, defaults and
 implicit elements) into `sysml.pack`. This takes 15 to 25 minutes on a
 16-core machine, almost all of it compiling the bindings, and is needed only
@@ -23,38 +23,25 @@ once per Intersect build. With `--library` it also parses the 94 files of the
 standard library under ROOT and stores the result, and stores the compiled
 view functions, so that a command starts in about two seconds.
 
-A pack is tied to the build that made it. `intersect pack build` and the
+A pack is tied to the build that made it. `intersect sysml pack build` and the
 commands that read the pack are one binary, so they always agree. After
 rebuilding Intersect from changed sources, `intersect` refuses an old pack
-("compiler identity differs"). Rebuild it with `intersect pack build .
+("compiler identity differs"). Rebuild it with `intersect sysml pack build .
 sysml.pack --previous sysml.pack`, which reuses the parts that did not change.
 A host with its own dependency graph, such as Mercurio, builds its pack with
-a small binary of its own that calls `intersect_kerml_pack::main`.
+a small binary of its own that calls `intersect_sysml_pack::main`.
 
 ## 2. The standard library
 
-Every command but one asks the host: `check`, `info`, `eval`, `analyze` and
-`export` to JSON or to an archive ask the language host, and the commands that
-run a model (`bind`, `compose`, `run`, `verify`, `rerun`) ask its run part.
-The host reads the standard library from the pack and never writes to the
-pack, so the pack must be built with `--library` as in step 1. A pack built
-without it is refused: "Pack has no standard library".
-
-`export --format xmi` still loads the model itself, and can prepare the
-library for such a pack. Give it `--library` once:
-
-```sh
-target/release/intersect export --pack sysml.pack --format xmi --out out \
-  --library fixtures/native-pilot/v1/sources/sysml.library model.sysml
-```
-
-This prints `intersect: saved the library snapshot into sysml.pack`; it took
-under 3 minutes on a busy 16-core machine.
+The SysML commands load the prepared standard library from the pack.
+Build it with `intersect sysml pack build . sysml.pack --library` before checking
+or exporting a project. The CLI asks the same host as the editors for all three
+export formats. A project with diagnostics must be corrected before export.
 
 ## 3. Check models
 
 ```sh
-target/release/intersect check --pack sysml.pack model.sysml other.kerml
+target/release/intersect sysml check --pack sysml.pack model.sysml other.kerml
 ```
 
 `check` asks the language host, the same one the editors and the Workbench
@@ -100,8 +87,8 @@ refused pack).
 ## 4. Export
 
 ```sh
-target/release/intersect export --pack sysml.pack --format xmi --out out model.sysml
-target/release/intersect export --pack sysml.pack --format json --out out model.sysml
+target/release/intersect sysml export --pack sysml.pack --format xmi --out out model.sysml
+target/release/intersect sysml export --pack sysml.pack --format json --out out model.sysml
 ```
 
 JSON writes `out/model.json`, the Intersect model of the input files. The
@@ -109,17 +96,16 @@ language host answers it (`model/export`), and names each file as an editor
 does, by its path below the project folder: `file:///workspace/model.sysml`.
 A model with a problem is reported and not exported.
 
-XMI writes one document per input file (`out/model.sysml.xmi`); references
-into the standard library are references to the library resources, written
-relative to the file's own path. This is the one export the host does not
-answer yet, so the command loads the model itself, and the files must be
-below the folder the command runs in. For PartTest, the XMI document is
-219 KB and the JSON model 327 KB.
+XMI writes one document per source and preserves project-relative folders.
+For example, `parts/wheel.sysml` becomes `out/parts/wheel.sysml.xmi`.
+References between documents use their exported locations. References to the
+standard library retain their library targets. Use `--workspace-root DIR` to
+select the same project root as your editor.
 
 ## 5. Inspect a pack
 
 ```sh
-target/release/intersect info --pack sysml.pack
+target/release/intersect sysml info --pack sysml.pack
 ```
 
 lists the pack's parts and its library snapshot key, and whether each
@@ -133,7 +119,7 @@ commands reach it directly. They print what it answers and decide nothing
 themselves.
 
 ```sh
-target/release/intersect operations
+target/release/intersect sysml operations
 ```
 
 lists every request the host answers: its name, whether it reads or changes,
@@ -142,7 +128,7 @@ schema for the parameters of each stable request. [operations.md](operations.md)
 is the same list as a page.
 
 ```sh
-target/release/intersect call --pack sysml.pack workspace/symbol \
+target/release/intersect sysml call --pack sysml.pack workspace/symbol \
     --params '{"query": "wheel"}' models/vehicle
 ```
 
@@ -166,7 +152,7 @@ the host answers and 2 when it refuses.
 ## Evaluate expressions
 
 ```text
-intersect eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
+intersect sysml eval --pack PACK [--target QNAME] [--mode model-level|extended] [--gated] [--json] [--trace] [--explain] (--expr TEXT | --all) [FILE...]
 ```
 
 `eval` asks the language host: `evaluation/expression` for `--expr` and
@@ -200,25 +186,25 @@ Exit status is 0 when all evaluations ran, including unevaluated results;
 1 for load diagnostics; 2 for usage, host or evaluator errors (with `--all`,
 after every site has been reported).
 Build a pack containing the standard library with
-`intersect pack build . PACK --library`. Milestone tests use `INTERSECT_EVAL_PACK` to select that pack.
+`intersect sysml pack build . PACK --library`. Milestone tests use `INTERSECT_EVAL_PACK` to select that pack.
 
 Three examples from the pinned `Expressions.kerml` corpus (stdout shown;
 each returned status 0):
 
 ```sh
 FILE="fixtures/native-pilot/v1/sources/kerml/src/examples/Simple Tests/Expressions.kerml"
-target/release/intersect eval --pack sysml.pack --expr "Expressions::C::count" "$FILE"
+target/release/intersect sysml eval --pack sysml.pack --expr "Expressions::C::count" "$FILE"
 # LiteralInteger 0
-target/release/intersect eval --pack sysml.pack --expr "Expressions::test1" "$FILE"
+target/release/intersect sysml eval --pack sysml.pack --expr "Expressions::test1" "$FILE"
 # LiteralBoolean false
-target/release/intersect eval --pack sysml.pack --expr "Expressions::test2" "$FILE"
+target/release/intersect sysml eval --pack sysml.pack --expr "Expressions::test2" "$FILE"
 # LiteralBoolean true
 ```
 
 To evaluate every site with the model-level gate and functions:
 
 ```sh
-target/release/intersect eval --pack sysml.pack --all --gated --mode model-level "$FILE"
+target/release/intersect sysml eval --pack sysml.pack --all --gated --mode model-level "$FILE"
 ```
 
 This reports 25 sites, including results marked `(not evaluable)`. In the
@@ -260,7 +246,7 @@ The manifest is supplied alongside the pack.
 ```sh
 python3.13 -B tools/compiler_build.py -- build --release --locked -p intersect-cli
 FIXTURE=docs/examples/sysml-execution-profile
-target/release/intersect analyze --pack sysml.pack --read-only \
+target/release/intersect sysml analyze --pack sysml.pack --read-only \
   --execution-profile "$FIXTURE/language.toml" --case CisternAnalysis::sizeInlet \
   --inputs "$FIXTURE/four-seconds.json" "$FIXTURE/cistern.sysml"
 # CisternAnalysis::sizeInlet [sizing] flow = 1.25 L/s
@@ -301,7 +287,7 @@ types in millisecond order. Events at the same tick run in file order.
 
 ```sh
 FIXTURE=docs/examples/sysml-execution-profile
-target/release/intersect analyze --pack sysml.pack --read-only \
+target/release/intersect sysml analyze --pack sysml.pack --read-only \
   --execution-profile "$FIXTURE/language.toml" --profile stateful \
   --case StatefulCistern::sizeInlet --events "$FIXTURE/cistern-events.json" \
   "$FIXTURE/stateful-cistern.sysml"
@@ -329,7 +315,7 @@ degrees Celsius and the derivative as degrees Celsius per second.
 
 ```sh
 FIXTURE=docs/examples/sysml-execution-profile
-target/release/intersect analyze --pack sysml.pack --read-only --json \
+target/release/intersect sysml analyze --pack sysml.pack --read-only --json \
   --execution-profile "$FIXTURE/language.toml" --profile thermostat \
   --case Thermostat::temperatureRate "$FIXTURE/thermostat.sysml"
 ```
@@ -353,8 +339,8 @@ A KerML project interchange archive (`.kpar`, a ZIP file with
 `.project.json` and `.meta.json`) can be given wherever a file can:
 
 ```sh
-target/release/intersect check --pack sysml.pack vehicles.kpar
-target/release/intersect check --pack sysml.pack --project-path deps vehicles.kpar
+target/release/intersect sysml check --pack sysml.pack vehicles.kpar
+target/release/intersect sysml check --pack sysml.pack --project-path deps vehicles.kpar
 ```
 
 The project is where the archive's one `.project.json` is: its root or a
@@ -376,14 +362,10 @@ the IRI's last segment, among the inputs and the `.kpar` files in each
 `--project-path` folder, and its `versionConstraint` (Semantic Versioning,
 `1.0.0` meaning `^1.0.0`) must match that archive's `version`.
 
-For `export --format xmi`, the standard library can come from the
-OMG archives too: repeat `--library` for each `.kpar`. Their files load as `<archive>!/<file>`, so
-the pack prepares a separate snapshot for them once.
-
 To write the input files as an archive:
 
 ```sh
-target/release/intersect export --pack sysml.pack --format kpar --out out   --project-name Vehicles --project-version 1.0.0 model.sysml parts.sysml
+target/release/intersect sysml export --pack sysml.pack --format kpar --out out   --project-name Vehicles --project-version 1.0.0 model.sysml parts.sysml
 ```
 
 writes `out/Vehicles.kpar`: the files' text unchanged, an index of their
@@ -399,11 +381,8 @@ give equal bytes. The format is described in
 
 | Option | Meaning |
 |---|---|
-| `--library DIR` | Standard library sources, when the pack has no usable snapshot; or `--library FILE.kpar`, repeated, for library archives. Only for `export --format xmi`; every other command reads the library from the pack |
 | `--project-path DIR` | Folder of `.kpar` files that archive inputs' `usage` resolves against (repeatable) |
 | `--project-name`, `--project-version` | Project name and version of `export --format kpar` |
-| `--read-only` | Never write the library snapshot into the pack. Only `export --format xmi` ever does |
-| `--no-library-cache` | Parse the library even when the pack holds a snapshot (debug). For the same commands as `--library` |
 | `--workspace-root DIR` | The folder that the files given are named below |
 | `--json` | Problems and results as JSON lines |
 | `--timing` | Phase times on stderr |
@@ -411,7 +390,7 @@ give equal bytes. The format is described in
 ## Run a binding
 
 A binding names the models that run together, their clock and the rules that
-exchange values and events between them. `intersect bind` asks the host's run
+exchange values and events between them. `intersect sysml bind` asks the host's run
 part, which resolves each participant to a component and runs them under the
 Run coordinator. The [run host](run-host.md) page describes the two requests
 it makes, which any client can make.
@@ -434,7 +413,7 @@ binding BatteryPower {
 ```
 
 ```sh
-intersect bind --pack sysml.pack --binding BatteryPower.bind --until 70 \
+intersect sysml bind --pack sysml.pack --binding BatteryPower.bind --until 70 \
   --fmu-python /path/to/python --out trace.json PowerManager.sysml
 ```
 

@@ -1,6 +1,6 @@
 //! Handwritten: what the pack builder and the Python package share about a
 //! pack's generated Python. A model is read and asked through the language
-//! host (`intersect-kerml-ide`), not here.
+//! host (`intersect-sysml-host`), not here.
 use crate::{language_pack, native_pilot::NativePilotSession};
 use intersect_model::{
     definitions::{bundle::DefinitionBundle, pack::LanguagePack},

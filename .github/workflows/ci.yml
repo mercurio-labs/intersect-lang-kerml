@@ -41,7 +41,7 @@ jobs:
       - name: Lint
         run: python -B tools/compiler_build.py -- clippy --workspace --all-targets --locked -- -D warnings
       - name: Quick tier
-        run: python -B tools/compiler_build.py --report -- test --profile test-fast -p intersect-kerml-ide -p intersect-kerml -p intersect-kerml-eval -p intersect-kerml-web -p intersect-cli -p intersect-kpar -p intersect-kpar-host --lib --bins --tests --locked
+        run: python -B tools/compiler_build.py --report -- test --profile test-fast -p intersect-sysml-host -p intersect-kerml -p intersect-kerml-eval -p intersect-kerml-web -p intersect-cli -p intersect-kpar -p intersect-kpar-host --lib --bins --tests --locked
       - name: WASM build
         run: python -B tools/compiler_build.py -- build --workspace --lib --target wasm32-unknown-unknown --locked
 
@@ -67,8 +67,8 @@ jobs:
       - name: Fetch locked dependencies
         run: cargo fetch --locked
       - name: Component-enabled quick controls
-        run: python -B tools/compiler_build.py --report -- test --profile test-fast -p intersect-kerml-ide -p intersect-kerml -p intersect-kpar-host --features intersect-kerml-ide/components,intersect-kerml/components,intersect-kpar-host/components --lib --tests --locked
+        run: python -B tools/compiler_build.py --report -- test --profile test-fast -p intersect-sysml-host -p intersect-kerml -p intersect-kpar-host --features intersect-sysml-host/components,intersect-kerml/components,intersect-kpar-host/components --lib --tests --locked
       - name: Component-enabled strict lint
-        run: python -B tools/compiler_build.py -- clippy -p intersect-kerml-ide -p intersect-kerml -p intersect-kpar-host --features intersect-kerml-ide/components,intersect-kerml/components,intersect-kpar-host/components --all-targets --locked -- -D warnings
+        run: python -B tools/compiler_build.py -- clippy -p intersect-sysml-host -p intersect-kerml -p intersect-kpar-host --features intersect-sysml-host/components,intersect-kerml/components,intersect-kpar-host/components --all-targets --locked -- -D warnings
       - name: Component-enabled WASM libraries
-        run: python -B tools/compiler_build.py -- build -p intersect-kerml-ide -p intersect-kerml -p intersect-kpar-host --features intersect-kerml-ide/components,intersect-kerml/components,intersect-kpar-host/components --lib --target wasm32-unknown-unknown --locked
+        run: python -B tools/compiler_build.py -- build -p intersect-sysml-host -p intersect-kerml -p intersect-kpar-host --features intersect-sysml-host/components,intersect-kerml/components,intersect-kpar-host/components --lib --target wasm32-unknown-unknown --locked
